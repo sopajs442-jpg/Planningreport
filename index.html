@@ -1,0 +1,2382 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบวางแผนการผลิต & เติมสต๊อก</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#EEF1F4;
+    --panel:#FFFFFF;
+    --ink:#141A22;
+    --navy:#182233;
+    --navy-2:#232F45;
+    --line:#DCE1E8;
+    --muted:#6B7686;
+    --teal:#0E9C8F;
+    --teal-bg:#E4F6F3;
+    --amber:#C97A1A;
+    --amber-bg:#FBEEDD;
+    --red:#C93E3E;
+    --red-bg:#FBE6E6;
+    --mono:'IBM Plex Mono',monospace;
+    --sans:'IBM Plex Sans Thai','IBM Plex Sans',sans-serif;
+    --disp:'Space Grotesk',var(--sans);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);}
+  .wrap{max-width:1760px;margin:0 auto;padding:14px 24px 40px;}
+
+  .layout{display:flex;gap:18px;align-items:flex-start;position:relative;}
+  .sidebar{flex:0 0 296px;width:296px;position:sticky;top:16px;display:flex;flex-direction:column;gap:16px;max-height:calc(100vh - 32px);overflow-y:auto;transition:flex-basis .25s ease, width .25s ease, opacity .2s ease;}
+  .layout.sidebar-hidden .sidebar{flex-basis:0;width:0;opacity:0;pointer-events:none;overflow:hidden;}
+  .sidebar-handle{position:absolute;top:14px;left:296px;transform:translateX(-50%);width:26px;height:26px;border-radius:50%;border:2px solid var(--bg);background:var(--navy);color:#fff;font-size:13px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:6;box-shadow:0 2px 6px rgba(0,0,0,.18);transition:left .25s ease;padding:0;}
+  .sidebar-handle:hover{background:var(--navy-2);}
+  .layout.sidebar-hidden .sidebar-handle{left:0;}
+  .sidebar .panel{padding:14px 15px;margin-bottom:0;}
+  .sidebar .panel-head h2{font-size:12.5px;}
+  .sidebar .panel-head .eyebrow{font-size:9px;}
+  .sidebar .status-line{gap:8px;}
+  .sidebar .status-chip{font-size:10.5px;}
+  .sidebar .cache-info,.sidebar .note,.sidebar .err-box{font-size:10.5px;padding:8px 10px;}
+  .sidebar .settings-grid{grid-template-columns:1fr;gap:12px;}
+  .main-content{min-width:0;}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:12px;}
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand-mark{width:30px;height:30px;border-radius:8px;background:var(--navy);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .brand-mark svg{width:20px;height:20px;}
+  .brand h1{font-family:var(--disp);font-size:15px;font-weight:700;margin:0;letter-spacing:-0.01em;}
+  .brand p{margin:0;font-size:11px;color:var(--muted);}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:10px;}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;cursor:pointer;user-select:none;}
+  .panel-head h2{font-size:14px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px;}
+  .panel-head .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:0.08em;color:var(--muted);text-transform:uppercase;}
+  .chev{transition:transform .2s ease;color:var(--muted);}
+  .chev.open{transform:rotate(180deg);}
+
+  .src-row{display:grid;grid-template-columns:120px 1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--line);}
+  .sidebar .src-row{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0;}
+  .sidebar .src-label{flex:0 0 100%;font-size:12px;}
+  .sidebar .src-label small{font-size:10px;}
+  .sidebar .src-row input[type=text]{flex:0 0 100%;font-size:11px;}
+  .sidebar .src-row .btn{flex:1 1 0;font-size:10.5px;padding:7px 6px;}
+  .src-row:last-child{border-bottom:none;}
+  .src-label{font-size:13px;font-weight:600;}
+  .src-label small{display:block;font-weight:400;color:var(--muted);font-size:11px;margin-top:2px;}
+  input[type=text]{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-family:var(--mono);font-size:12.5px;background:#FAFBFC;color:var(--ink);}
+  input[type=text]:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal);}
+  .btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:var(--sans);color:var(--ink);}
+  .btn:hover{border-color:var(--navy);}
+  .btn:focus-visible{outline:2px solid var(--teal);outline-offset:2px;}
+  .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff;}
+  .btn.primary:hover{background:var(--navy-2);}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:9px 8px;}
+  .btn:disabled{opacity:0.5;cursor:not-allowed;}
+  .file-btn{position:relative;}
+  .visually-hidden-file{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+
+  .status-line{display:flex;align-items:center;gap:14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;}
+  .status-chip{display:flex;align-items:center;gap:6px;font-size:12px;font-family:var(--mono);color:var(--muted);}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--line);flex-shrink:0;}
+  .dot.ok{background:var(--teal);}
+  .dot.err{background:var(--red);}
+  .dot.loading{background:var(--amber);animation:pulse 1s infinite;}
+  @keyframes pulse{50%{opacity:0.3;}}
+
+  .cache-info{font-size:11.5px;color:var(--muted);font-family:var(--mono);margin-top:8px;}
+
+  .note{font-size:12px;line-height:1.6;color:var(--muted);background:#F6F8FA;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:6px;}
+  .note b{color:var(--ink);}
+  .err-box{font-size:12px;color:var(--red);background:var(--red-bg);border-radius:8px;padding:8px 12px;margin-top:8px;}
+
+  .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;}
+  .setting{display:flex;flex-direction:column;gap:6px;}
+  .setting label{font-size:12.5px;font-weight:600;}
+  .setting .sub{font-size:11px;color:var(--muted);font-weight:400;}
+  .toggle-row{display:flex;align-items:center;gap:10px;}
+  .switch{position:relative;width:38px;height:22px;flex-shrink:0;}
+  .switch input{opacity:0;width:0;height:0;}
+  .slider{position:absolute;inset:0;background:var(--line);border-radius:22px;cursor:pointer;transition:.2s;}
+  .slider:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
+  input:checked + .slider{background:var(--teal);}
+  input:checked + .slider:before{transform:translateX(16px);}
+  .num-input{width:70px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;font-family:var(--mono);font-size:13px;}
+
+  .view-tabs{display:none;gap:8px;margin-bottom:8px;}
+  .tab-btn{padding:6px 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:12px;font-weight:600;cursor:pointer;color:var(--muted);}
+  .tab-btn:hover{border-color:var(--navy);}
+  .tab-btn.active{background:var(--navy);border-color:var(--navy);color:#fff;}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;}
+  .card .k{font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;}
+  .card .v{font-family:var(--disp);font-size:20px;font-weight:700;margin-top:2px;}
+  .card.need .v, .card.urgent .v{font-size:18px;}
+  .sub-pallet{font-size:10px;color:var(--muted);margin-top:1px;font-family:var(--mono);}
+  .card.urgent .v{color:var(--red);}
+  .card.need .v{color:var(--amber);}
+  .card.total .v{color:var(--navy);}
+  .card.sum .v{color:var(--teal);}
+  .card.pallet .v{color:var(--navy);}
+
+  .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;}
+  .search{flex:1;min-width:200px;position:relative;}
+  .search input{padding-left:34px;font-family:var(--sans);}
+  .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);width:15px;height:15px;}
+  select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;background:var(--panel);font-family:var(--sans);}
+  .check-row{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink);white-space:nowrap;}
+  .date-input{padding:7px 8px;border:1px solid var(--line);border-radius:7px;font-family:var(--mono);font-size:12px;background:var(--panel);}
+
+  .table-scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:calc(100vh - 210px);min-height:320px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  thead th{position:sticky;top:0;background:var(--navy);color:#fff;text-align:left;padding:10px 12px;font-weight:600;font-size:11.5px;letter-spacing:0.02em;cursor:pointer;white-space:nowrap;}
+  /* freeze the first 2 columns (Item, Display Name) so they stay put when scrolling right */
+  .main-data-table thead th:nth-child(1), .main-data-table tbody td:nth-child(1), .main-data-table tfoot td:nth-child(1){ position:sticky; left:0; width:140px; min-width:140px; max-width:140px; z-index:2; }
+  .main-data-table thead th:nth-child(2), .main-data-table tbody td:nth-child(2), .main-data-table tfoot td:nth-child(2){ position:sticky; left:140px; width:260px; min-width:260px; max-width:260px; z-index:2; white-space:normal; word-break:break-word; line-height:1.4; box-shadow:2px 0 4px rgba(20,26,34,0.10); }
+  .main-data-table thead th:nth-child(1), .main-data-table thead th:nth-child(2){ z-index:3; }
+  .main-data-table.customer-mode thead th:nth-child(1), .main-data-table.customer-mode tbody td:nth-child(1), .main-data-table.customer-mode tfoot td:nth-child(1){ width:280px; min-width:280px; max-width:280px; white-space:normal; word-break:break-word; line-height:1.4; box-shadow:2px 0 4px rgba(20,26,34,0.10); }
+  .main-data-table.customer-mode thead th:nth-child(2){ position:sticky; top:0; left:auto; width:auto; min-width:auto; max-width:none; white-space:nowrap; box-shadow:none; }
+  .main-data-table.customer-mode tbody td:nth-child(2){ position:static; width:auto; min-width:auto; max-width:none; white-space:nowrap; box-shadow:none; }
+  .main-data-table.customer-mode tfoot td:nth-child(2){ position:sticky; bottom:0; left:auto; width:auto; min-width:auto; max-width:none; white-space:nowrap; box-shadow:none; }
+  .main-data-table tbody td:nth-child(1), .main-data-table tbody td:nth-child(2){ background:var(--panel); }
+  .main-data-table tfoot td:nth-child(1), .main-data-table tfoot td:nth-child(2){ background:#EEF0F3; }
+  .main-data-table tbody tr:hover td:nth-child(1), .main-data-table tbody tr:hover td:nth-child(2){ background:#F7F9FB; }
+  thead th:hover{background:var(--navy-2);}
+  thead th .arrow{opacity:0.5;font-size:10px;margin-left:3px;}
+  tbody td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;font-family:var(--mono);}
+  tbody td.name-cell{font-family:var(--sans);}
+  tbody tr:hover{background:#F7F9FB;}
+  tbody tr:last-child td{border-bottom:none;}
+  tfoot td{position:sticky;bottom:0;background:#EEF0F3;font-weight:700;padding:9px 12px;border-top:2px solid var(--navy);font-family:var(--mono);white-space:nowrap;}
+  tfoot td.name-cell{font-family:var(--sans);}
+  .num{text-align:right;font-variant-numeric:tabular-nums;}
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;font-family:var(--sans);}
+  .badge.urgent{background:var(--red-bg);color:var(--red);}
+  .badge.need{background:var(--amber-bg);color:var(--amber);}
+  .badge.ok{background:var(--teal-bg);color:var(--teal);}
+  .badge.partial{background:#FFF3D6;color:#9A6B00;}
+  .type-pill{font-family:var(--sans);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:5px;background:#EEF0F3;color:var(--navy);}
+  .empty-state{padding:60px 20px;text-align:center;color:var(--muted);}
+  .empty-state svg{width:38px;height:38px;margin-bottom:10px;opacity:0.4;}
+
+  .footer-actions{display:flex;justify-content:space-between;align-items:center;margin-top:14px;}
+  .footer-actions .count{font-size:12px;color:var(--muted);font-family:var(--mono);}
+
+  /* dashboard */
+  .week-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+  .week-card{border:1px solid var(--line);border-radius:12px;padding:16px;background:#FBFCFD;display:flex;flex-direction:column;gap:10px;}
+  .week-head{display:flex;justify-content:space-between;align-items:baseline;}
+  .week-title{font-family:var(--disp);font-weight:700;font-size:15px;}
+  .week-range{font-family:var(--mono);font-size:11px;color:var(--muted);}
+  .week-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .wstat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 6px;text-align:center;}
+  .wstat .wv{font-family:var(--disp);font-size:20px;font-weight:700;}
+  .wstat .wk{font-size:9.5px;color:var(--muted);margin-top:2px;}
+  .wstat.bo .wv{color:var(--amber);}
+  .wstat.risk .wv{color:var(--red);}
+  .week-sub{font-size:11.5px;color:var(--muted);font-family:var(--mono);}
+  .week-list-title{font-size:12px;font-weight:700;margin-top:4px;}
+  .week-list{max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:6px;}
+  .mini-row{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel);}
+  .mini-item{font-family:var(--mono);font-size:12px;font-weight:700;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;}
+  .mini-name{font-family:var(--sans);font-weight:400;color:var(--muted);font-size:11px;}
+  .mini-nums{font-size:11px;color:var(--muted);margin-top:3px;font-family:var(--mono);}
+  .mini-date{font-size:10.5px;color:var(--muted);margin-top:2px;}
+  .mini-risk{color:var(--red);font-weight:700;}
+  .mini-ok{color:var(--teal);font-weight:700;}
+  .mini-empty{font-size:12px;color:var(--muted);padding:10px;text-align:center;}
+  .mini-more{font-size:11px;color:var(--muted);text-align:center;padding:4px;}
+
+  tbody tr.clickable-row{cursor:pointer;}
+  tbody tr.clickable-row:hover{background:var(--teal-bg);}
+
+  .modal-overlay{position:fixed;inset:0;background:rgba(20,26,34,0.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px;}
+  .modal-box{background:var(--panel);border-radius:16px;max-width:1080px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.3);}
+  .modal-task-name{font-size:12.5px;font-weight:600;background:var(--teal-bg);color:var(--teal);border-radius:8px;padding:8px 12px;margin-bottom:14px;}
+  .modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
+  .modal-item{font-family:var(--mono);font-size:16px;font-weight:700;}
+  .modal-name{font-size:13px;color:var(--muted);margin-top:2px;}
+  .modal-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
+  .modal-stats .mstat{background:#F6F8FA;border:1px solid var(--line);border-radius:9px;padding:9px 10px;text-align:center;}
+  .modal-stats .mstat .mv{font-family:var(--disp);font-size:18px;font-weight:700;}
+  .modal-stats .mstat .mk{font-size:10px;color:var(--muted);margin-top:2px;}
+  .modal-list-title{font-size:12.5px;font-weight:700;margin-bottom:8px;}
+
+  @media (max-width:980px){
+    .week-grid{grid-template-columns:1fr;}
+    .layout{flex-direction:column;}
+    .sidebar{flex-basis:auto;width:100%;position:static;max-height:none;}
+    .sidebar-handle{display:none;}
+    .table-scroll{max-height:70vh;}
+  }
+  @media (max-width:820px){
+    .cards{grid-template-columns:1fr 1fr;}
+    .src-row{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 17V9l6-4 6 4v8l-6 4-6-4Z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 5v8M15 9v8M3 9l6 4 6-4" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <h1>วางแผนการผลิต & เติมสต๊อก</h1>
+        <p>ดึงข้อมูลจาก Google Sheets / Drive · คำนวณสิ่งที่ต้องผลิตเติมอัตโนมัติ</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn" id="btnToggleSidebar">☰ ซ่อนแผงตั้งค่า</button>
+      <button class="btn" id="btnReload">↻ โหลดข้อมูลใหม่ทั้งหมด</button>
+      <button class="btn primary" id="btnExport">⬇ Export ผลลัพธ์</button>
+    </div>
+  </div>
+
+  <div class="layout">
+  <aside class="sidebar">
+  <!-- DATA SOURCES -->
+  <div class="panel" id="panelSources">
+    <div class="panel-head" data-toggle="bodySources">
+      <h2><span class="eyebrow">Step 1</span>&nbsp; แหล่งข้อมูล 8 ไฟล์</h2>
+      <svg class="chev open" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="#6B7686" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+    <div id="bodySources">
+      <div class="src-row" style="border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:4px;">
+        <div class="src-label">GAS Proxy URL<small>ไม่บังคับ แต่ช่วยแก้ CORS ของ Drive/SharePoint</small></div>
+        <input type="text" id="link-gasproxy" placeholder="วาง Web app URL จาก Google Apps Script ที่นี่ (ถ้ามี)">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Stock Onhand<small>คอลัมน์หลักทั้งหมด</small></div>
+        <input type="text" id="link-stock" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="stock">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-stock">📁 อัปโหลดไฟล์</label><input type="file" id="file-stock" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Back Order<small>Item + Back Order + Job Order (ไม่บังคับ)</small></div>
+        <input type="text" id="link-backorder" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="backorder">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-backorder">📁 อัปโหลดไฟล์</label><input type="file" id="file-backorder" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Actual Sale<small>Item + ยอดขายจริง</small></div>
+        <input type="text" id="link-sale" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="sale">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-sale">📁 อัปโหลดไฟล์</label><input type="file" id="file-sale" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Cap by Item<small>Item + กำลังผลิต/วัน (ไม่บังคับ)</small></div>
+        <input type="text" id="link-cap" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="cap">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-cap">📁 อัปโหลดไฟล์</label><input type="file" id="file-cap" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Stock W10<small>Item + จำนวนสต๊อก W10</small></div>
+        <input type="text" id="link-w10" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="w10">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-w10">📁 อัปโหลดไฟล์</label><input type="file" id="file-w10" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Stock WIP<small>Item + จำนวน WIP + Task Name (ไม่บังคับ)</small></div>
+        <input type="text" id="link-wip" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="wip">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-wip">📁 อัปโหลดไฟล์</label><input type="file" id="file-wip" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Job Task<small>Item + Job Order + Machine/Needed/Completed/Remain/Est. Start/End</small></div>
+        <input type="text" id="link-job" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="job">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-job">📁 อัปโหลดไฟล์</label><input type="file" id="file-job" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div class="src-row">
+        <div class="src-label">Est. Ship Date<small>Item, Cust Name, Quantity, Back Order, Est. Ship Date, Delivery Date</small></div>
+        <input type="text" id="link-estship" placeholder="วางลิงก์ Google Sheets หรือ Google Drive ที่นี่">
+        <button class="btn primary" data-load="estship">โหลดจากลิงก์</button>
+        <label class="btn file-btn" for="file-estship">📁 อัปโหลดไฟล์</label><input type="file" id="file-estship" class="visually-hidden-file" accept=".xlsx,.xls,.csv">
+      </div>
+
+      <div class="status-line" id="statusLine">
+        <div class="status-chip" data-chip="stock"><span class="dot"></span> Stock Onhand: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="backorder"><span class="dot"></span> Back Order: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="sale"><span class="dot"></span> Actual Sale: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="cap"><span class="dot"></span> Cap by Item: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="w10"><span class="dot"></span> Stock W10: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="wip"><span class="dot"></span> Stock WIP: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="job"><span class="dot"></span> Job Task: ยังไม่โหลด</div>
+        <div class="status-chip" data-chip="estship"><span class="dot"></span> Est. Ship Date: ยังไม่โหลด</div>
+      </div>
+      <div class="cache-info" id="cacheInfo"></div>
+
+      <div class="note">
+        <b>เกี่ยวกับลิงก์ Google:</b> ไฟล์ต้องแชร์เป็น "ทุกคนที่มีลิงก์ดูได้" — ถ้าเป็น <b>Google Sheets แท้ๆ</b> ระบบจะดึงข้อมูลอัตโนมัติได้เสถียรที่สุด
+        ถ้าเป็นไฟล์ <b>.xlsx ที่อัปโหลดไว้บน Drive</b> บางครั้งเบราว์เซอร์จะดึงไม่ได้เพราะข้อจำกัด CORS ของ Google — หากขึ้น "โหลดไม่สำเร็จ" ให้กด
+        <b>📁 อัปโหลดไฟล์</b> แทน หรือเปิดไฟล์ด้วย Google Sheets แล้วบันทึกเป็น Google Sheets ก่อนแชร์ลิงก์ใหม่<br>
+        <b>ลิงก์ SharePoint / OneDrive:</b> เบราว์เซอร์ดึงไฟล์เหล่านี้ตรงๆ ไม่ได้เลย (ติด CORS เสมอ) — ทางแก้คือใช้ปุ่ม <b>📁 อัปโหลดไฟล์</b> แทน หรือถ้าใส่ <b>GAS Proxy URL</b> ด้านบนไว้ ระบบจะลองดึงผ่าน proxy ให้อัตโนมัติ (ใช้ได้เฉพาะไฟล์ที่แชร์แบบ "Anyone with the link")<br>
+        <b>GAS Proxy URL:</b> ถ้าเจอปัญหา CORS บ่อยๆ ให้ deploy Google Apps Script เป็น Web App แล้ววาง URL ไว้ในช่องด้านบน ระบบจะใช้ proxy นี้ดึงไฟล์ Drive/.xlsx และ SharePoint แทนการดึงตรงโดยอัตโนมัติเมื่อดึงตรงไม่สำเร็จ<br>
+        <b>เกี่ยวกับการจำข้อมูล:</b> เมื่อโหลดสำเร็จแล้ว ระบบจะจำข้อมูลไว้ในเครื่องอัตโนมัติ ปิดแล้วเปิดใหม่ข้อมูลจะยังอยู่โดยไม่ต้องโหลดซ้ำ — กด "↻ โหลดข้อมูลใหม่ทั้งหมด" เมื่อไฟล์ต้นทางมีการเปลี่ยนแปลง
+      </div>
+      <div id="cacheWarn" class="err-box" style="display:none;">⚠️ บันทึกแคชของไฟล์บางไฟล์ในเครื่องไม่สำเร็จ (ข้อมูลอาจใหญ่เกินไป หรือมีปัญหาการเชื่อมต่อชั่วคราว) — เมื่อปิดแล้วเปิดแอปใหม่ ไฟล์ที่บันทึกแคชไม่สำเร็จจะต้องกด "↻ โหลดข้อมูลใหม่ทั้งหมด" อีกครั้ง</div>
+      <div id="errorArea"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="panel" id="panelSettings">
+    <div class="panel-head" data-toggle="bodySettings">
+      <h2><span class="eyebrow">Step 2</span>&nbsp; สูตรคำนวณ & เงื่อนไข</h2>
+      <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="#6B7686" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+    <div id="bodySettings" style="display:none;">
+      <div class="settings-grid">
+        <div class="setting">
+          <label>สูตรหลัก (MTS)</label>
+          <div class="sub" style="font-family:var(--mono);background:#F6F8FA;padding:8px 10px;border-radius:7px;line-height:1.5;">
+            สั่งผลิต/เติม = Max − On Hand − Quantity Delivery
+          </div>
+        </div>
+        <div class="setting">
+          <label>รวม Quantity Delivery เป็น Available</label>
+          <div class="toggle-row">
+            <label class="switch"><input type="checkbox" id="toggleQtyDelivery" checked><span class="slider"></span></label>
+            <span class="sub">นับสินค้าที่กำลังผลิต/จัดส่งอยู่เป็นสต๊อกที่มีด้วย</span>
+          </div>
+        </div>
+        <div class="setting">
+          <label>โหมดพิเศษสำหรับ MTO</label>
+          <div class="toggle-row">
+            <label class="switch"><input type="checkbox" id="toggleMTO" checked><span class="slider"></span></label>
+            <span class="sub">MTO ผลิตตามยอดสั่ง ไม่ยึด Min/Max: Suggested = Committed + Back Order − On Hand (−Quantity Delivery)</span>
+          </div>
+        </div>
+        <div class="setting">
+          <label>แจ้งเตือนด่วน เมื่อ Final Production Date ใกล้ถึงภายใน</label>
+          <div class="toggle-row">
+            <input type="number" class="num-input" id="urgentDays" value="14" min="0">
+            <span class="sub">วัน (และรายการนั้นยังต้องผลิตอยู่)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  </aside>
+  <button class="sidebar-handle" id="sidebarHandle" title="ซ่อน/แสดงแผงตั้งค่า">‹</button>
+  <div class="main-content">
+
+  <!-- VIEW TABS -->
+  <div class="view-tabs" id="viewTabs">
+    <button class="tab-btn active" data-view="table">📋 ตารางข้อมูล</button>
+    <button class="tab-btn" data-view="sales">📈 ยอดขายรายเดือน</button>
+    <button class="tab-btn" data-view="joborders">🗂️ Job Order</button>
+    <button class="tab-btn" data-view="shipplan">📅 Plan ส่งสินค้าประจำสัปดาห์</button>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="cards" id="cards" style="display:none;">
+    <div class="card sum"><div class="k">Stock Onhand (MTO)</div><div class="v" id="cardSumMTO">0</div><div class="sub-pallet" id="cardSumMTOPallet"></div></div>
+    <div class="card sum"><div class="k">Stock Onhand (MTS)</div><div class="v" id="cardSumMTS">0</div><div class="sub-pallet" id="cardSumMTSPallet"></div></div>
+    <div class="card pallet"><div class="k">TTL Stock Onhand</div><div class="v" id="cardPallet">0</div><div class="sub-pallet" id="cardPalletTotal"></div></div>
+  </div>
+
+  <!-- TABLE -->
+  <div class="panel" id="panelTable" style="display:none;">
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="text" id="searchBox" placeholder="ค้นหา Item หรือชื่อสินค้า...">
+      </div>
+      <select id="filterType"><option value="">ทุกประเภท</option><option value="MTO">MTO</option><option value="MTS">MTS</option></select>
+      <select id="filterOnHand">
+        <option value="">On Hand: ทั้งหมด</option>
+        <option value="nonzero">On Hand: มีสต๊อก (&gt;0)</option>
+        <option value="zero">On Hand: หมดสต๊อก (=0)</option>
+      </select>
+      <label class="check-row"><input type="checkbox" id="filterNeed"> แสดงเฉพาะที่ต้องผลิต</label>
+      <label class="check-row"><input type="checkbox" id="filterUrgent"> แสดงเฉพาะด่วน</label>
+      <label class="check-row"><input type="checkbox" id="filterHasBO"> มี Back Order</label>
+      <label class="check-row">Final Prod. Date: <input type="date" id="filterDateFrom" class="date-input"></label>
+      <label class="check-row">ถึง <input type="date" id="filterDateTo" class="date-input"></label>
+      <button class="btn ghost" id="btnClearFilters">ล้างตัวกรอง</button>
+    </div>
+    <div class="table-scroll">
+      <table class="main-data-table">
+        <thead><tr id="tableHead"></tr></thead>
+        <tbody id="tableBody"></tbody>
+        <tfoot><tr id="tableFoot"></tr></tfoot>
+      </table>
+    </div>
+    <div class="footer-actions">
+      <div class="count" id="rowCount"></div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <!-- SALES SUMMARY -->
+  <div class="panel" id="panelSalesSummary" style="display:none;">
+    <div class="panel-head" style="cursor:default;margin-bottom:8px;">
+      <h2><span class="eyebrow">Sales Summary</span>&nbsp; ยอดขายรายเดือน เทียบ TTL Stock (On Hand + Stock W10 + Stock WIP)</h2>
+      <button class="btn primary" id="btnExportSalesSummary">⬇ Export</button>
+    </div>
+    <div class="week-sub" id="salesSummarySub" style="margin-bottom:12px;"></div>
+    <div class="toolbar">
+      <label class="check-row"><input type="radio" name="salesViewMode" value="item" checked> ดูแบบ Item</label>
+      <label class="check-row"><input type="radio" name="salesViewMode" value="customer"> ดูแบบ Cust Name</label>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="text" id="salesSummarySearch" placeholder="ค้นหา Item, ชื่อสินค้า หรือ Cust Name...">
+      </div>
+      <select id="salesStockFilter">
+        <option value="">TTL Stock: ทั้งหมด</option>
+        <option value="has">TTL Stock: มีสต๊อก (&gt;0)</option>
+        <option value="none">TTL Stock: ไม่มีสต๊อก (=0)</option>
+      </select>
+    </div>
+    <div class="table-scroll">
+      <table class="main-data-table">
+        <thead><tr id="salesSummaryHead"></tr></thead>
+        <tbody id="salesSummaryBody"></tbody>
+        <tfoot><tr id="salesSummaryFoot"></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- JOB ORDERS -->
+  <div class="panel" id="panelJobOrders" style="display:none;">
+    <div class="panel-head" style="cursor:default;margin-bottom:8px;">
+      <h2><span class="eyebrow">Job Task</span>&nbsp; รายการ Job Order (ไม่แสดงซ้ำ) + ลำดับงานต่อเครื่องจักร</h2>
+      <button class="btn primary" id="btnExportJobOrders">⬇ Export</button>
+    </div>
+    <div class="week-sub" id="jobOrdersSub" style="margin-bottom:12px;"></div>
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="text" id="jobOrderSearch" placeholder="ค้นหา Job Order, Item, ชื่อสินค้า หรือ Machine...">
+      </div>
+      <select id="jobOrderStatusFilter">
+        <option value="">ขึ้นแผน: ทั้งหมด</option>
+        <option value="yes">ขึ้นแผน: Yes</option>
+        <option value="no">ขึ้นแผน: No</option>
+      </select>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr id="jobOrdersHead"></tr></thead>
+        <tbody id="jobOrdersBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- WEEKLY SHIPPING PLAN -->
+  <div class="panel" id="panelShipPlan" style="display:none;">
+    <div class="panel-head" style="cursor:default;margin-bottom:8px;">
+      <h2><span class="eyebrow">Est. Ship Date</span>&nbsp; Plan ส่งสินค้าประจำสัปดาห์</h2>
+      <button class="btn primary" id="btnExportShipPlan">⬇ Export</button>
+    </div>
+    <div class="week-sub" id="shipPlanSub" style="margin-bottom:12px;">คงเหลือ = On Hand − Quantity สะสมไล่ตามวันที่ (ไม่รวมวันที่ผ่านมาแล้วในอดีต) · สีเหลือง = คงเหลือติดลบ (ของไม่พอส่ง)</div>
+    <div class="toolbar">
+      <label class="check-row">Est. Ship Date: <input type="date" id="shipFilterEstFrom" class="date-input"></label>
+      <label class="check-row">ถึง <input type="date" id="shipFilterEstTo" class="date-input"></label>
+      <label class="check-row">Delivery Date: <input type="date" id="shipFilterDelFrom" class="date-input"></label>
+      <label class="check-row">ถึง <input type="date" id="shipFilterDelTo" class="date-input"></label>
+      <button class="btn ghost" id="btnShipReset2Week">รีเซ็ตเป็น 2 สัปดาห์ล่วงหน้า</button>
+    </div>
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="text" id="shipSearchItem" placeholder="ค้นหา Item...">
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="text" id="shipSearchCust" placeholder="ค้นหา Cust Name...">
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table class="main-data-table" style="width:100%;">
+        <thead><tr id="shipPlanHead"></tr></thead>
+        <tbody id="shipPlanBody"></tbody>
+        <tfoot><tr id="shipPlanFoot"></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel empty-state" id="emptyState">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 17V9l9-6 9 6v8l-9 6-9-6Z"/><path d="M12 3v18M3 9l9 6 9-6"/></svg>
+    <div>ยังไม่มีข้อมูล — วางลิงก์หรืออัปโหลดไฟล์ Stock Onhand, Back Order, Actual Sale (Cap by Item, Stock W10, Stock WIP ไม่บังคับ) แล้วกด "โหลดจากลิงก์"</div>
+  </div>
+
+  </div>
+  </div>
+
+</div>
+
+<!-- ITEM DETAIL MODAL: Back Order line records by date -->
+<div class="modal-overlay" id="detailModal" style="display:none;">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div class="modal-item" id="detailItemCode"></div>
+        <div class="modal-name" id="detailItemName"></div>
+      </div>
+      <button class="btn ghost" id="detailClose" title="ปิด">✕</button>
+    </div>
+    <div class="modal-stats" id="detailStats"></div>
+    <div class="modal-task-name" id="detailTaskName" style="display:none;"></div>
+    <div class="modal-list-title">Back Order เทียบกับ Job Task (เรียงตามวันที่)</div>
+    <div class="table-scroll" style="max-height:400px;">
+      <table>
+        <thead><tr>
+          <th>Final Prod. Date</th><th class="num">Back Order</th><th class="num">Qty Delivery</th>
+          <th>Cust Name</th><th>Job Order</th><th>ขึ้นผลิต?</th><th>เสร็จทันไหม</th><th class="num">Stock เหลือ (W10+WIP−Remain)</th>
+        </tr></thead>
+        <tbody id="detailTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- STATE ----------
+const SRC_LABELS = {stock:'Stock Onhand', backorder:'Back Order', sale:'Actual Sale', cap:'Cap by Item', w10:'Stock W10', wip:'Stock WIP', job:'Job Task', estship:'Est. Ship Date'};
+const state = {
+  raw: { stock: [], backorder: [], sale: [], cap: [], w10: [], wip: [], job: [], estship: [] },
+  status: { stock: 'idle', backorder: 'idle', sale: 'idle', cap: 'idle', w10: 'idle', wip: 'idle', job: 'idle', estship: 'idle' },
+  lastLoad: {},
+  merged: [],
+  sort: { key: 'suggested', dir: 'desc' },
+  filters: { q:'', type:'', needOnly:false, urgentOnly:false, onHand:'', hasBO:false, dateFrom:null, dateTo:null },
+  activeView: 'table',
+  fieldMaps: {}
+};
+
+// ---------- HEADER ALIASES ----------
+const ALIASES = {
+  item: ['item','itemcode','sku','item no','itemno','รหัสสินค้า','code'],
+  displayName: ['displayname','name','productname','description','ชื่อสินค้า'],
+  mtoMts: ['mtomts','mto/mts','type','ประเภท'],
+  maxQty: ['maximumquantity','max','maxqty','maximum'],
+  minQty: ['minimumquantity','min','minqty','minimum'],
+  onHand: ['onhand','stockonhand','on-hand'],
+  backOrder: ['backorder','back-order'],
+  qtyDelivery: ['quantitydelivery','qtydelivery','deliveryqty','intransit'],
+  committed: ['committed','commit','reserved'],
+  finalProdDate: ['finalproductiondate','productiondate','fpd'],
+  actualSale: ['actualsale','sale','sales','actualsales','qtysold','totalsale'],
+  saleDate: ['saledate','date','month','เดือน','วันที่ขาย','transactiondate'],
+  custName: ['customer','customername','custname','ชื่อลูกค้า','customerentity'],
+  capPerDay: ['cap','capperday','capday','dailycap','productioncap','capacity','กำลังการผลิต','capacityperday'],
+  stockW10: ['stockw10','w10','warehousew10','whw10'],
+  stockWIP: ['stockwip','wip','workinprogress','สินค้าระหว่างผลิต'],
+  qtyPallet: ['qtypallet','qtyperpallet','pallet','palletqty','จำนวนต่อพาเลท','unitperpallet','pcsperpallet'],
+  jobNo: ['jobno','job','jobnumber','jobcode','เลขที่งาน'],
+  jobQty: ['jobquantity','jobqty'],
+  shipQty: ['shipqty','quantitytoship','shipquantity','qtytoship','quantity','qty'],
+  estShipDate: ['estshipdate','shipdate','estimatedshipdate','shipdateest'],
+  deliveryDate: ['deliverydate','estdeliverydate','deliverydateest'],
+  jobStatus: ['jobstatus','status','สถานะ','planstatus','สถานะขึ้นแผน'],
+  jobDate: ['jobdate','plandate','startdate','duedate'],
+  taskName: ['taskname','task','ขั้นตอน','stepname','processname','process'],
+  jobOrder: ['joborder','job order','orderno','เลขที่joborder','jobordernumber'],
+  usingMachine: ['usingmachine','machine','เครื่องจักร','machineused','machinename'],
+  neededQty: ['neededquantity','neededqty','needqty','requiredquantity','requiredqty'],
+  completedQty: ['completedquantity','completedqty','doneqty','finishedqty','producedqty'],
+  remainQty: ['remainqty','remainquantity','remainingquantity','remainingqty','balanceqty'],
+  estStartDate: ['eststartdate','estimatedstartdate','startdateest','plannedstartdate'],
+  estEndDate: ['estenddate','estimatedenddate','enddateest','plannedenddate']
+};
+function normKey(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9ก-๙]/g,''); }
+function buildFieldMap(headers){
+  const map = {};
+  const used = new Set();
+  const normed = headers.map(h=>({raw:h, n:normKey(h)}));
+  for(const field in ALIASES){
+    for(const alias of ALIASES[field]){
+      const hit = normed.find(h=>h.n === alias && !used.has(h.raw));
+      if(hit){ map[field]=hit.raw; used.add(hit.raw); break; }
+    }
+  }
+  // fallback: partial match if exact not found — a header already claimed by another
+  // field is never reused, so e.g. an "Item" column can't also get claimed by "Cap by Item"
+  for(const field in ALIASES){
+    if(map[field]) continue;
+    for(const alias of ALIASES[field]){
+      const hit = normed.find(h=>!used.has(h.raw) && (h.n.includes(alias) || alias.includes(h.n)));
+      if(hit){ map[field]=hit.raw; used.add(hit.raw); break; }
+    }
+  }
+  return map;
+}
+
+// Keep only the columns the app actually recognizes/uses before storing a source in memory
+// and in the cache. Real exports often carry many extra columns we never read — caching those
+// too was the main reason large files (e.g. ~10,000-row Stock Onhand) blew past the cache size limit.
+function slimStockRows(rows){
+  if(!rows || !rows.length) return rows||[];
+  const map = buildFieldMap(Object.keys(rows[0]||{}));
+  const fields = ['item','displayName','mtoMts','maxQty','minQty','onHand','backOrder','qtyDelivery','committed','finalProdDate','qtyPallet'];
+  const headers = fields.map(f=>map[f]).filter(Boolean);
+  if(!headers.length) return rows; // couldn't identify anything — leave as-is so the error message can still inspect real headers
+  return rows.map(r=>{ const o={}; headers.forEach(h=>{ o[h]=r[h]; }); return o; });
+}
+// For Back Order / Actual Sale / Cap files: only slim down when the value column was actually
+// identified by name — those sources have a fallback that sums *any* numeric column when the
+// value column isn't recognized, so we must keep all columns in that case.
+function slimKeyValueRows(rows, valueField, extraFields){
+  if(!rows || !rows.length) return rows||[];
+  const map = buildFieldMap(Object.keys(rows[0]||{}));
+  if(!map.item || !map[valueField]) return rows;
+  const headers = [map.item, map[valueField]];
+  (extraFields||[]).forEach(f=>{ if(map[f]) headers.push(map[f]); });
+  return rows.map(r=>{ const o={}; headers.forEach(h=>{ o[h]=r[h]; }); return o; });
+}
+function slimEstShipRows(rows){
+  if(!rows || !rows.length) return rows||[];
+  const map = buildFieldMap(Object.keys(rows[0]||{}));
+  const fields = ['item','custName','backOrder','shipQty','estShipDate','deliveryDate'];
+  const headers = fields.map(f=>map[f]).filter(Boolean);
+  if(!headers.length) return rows;
+  return rows.map(r=>{ const o={}; headers.forEach(h=>{ o[h]=r[h]; }); return o; });
+}
+function slimJobRows(rows){
+  if(!rows || !rows.length) return rows||[];
+  const map = buildFieldMap(Object.keys(rows[0]||{}));
+  const fields = ['item','displayName','jobNo','jobQty','jobStatus','jobDate','jobOrder','usingMachine','neededQty','completedQty','remainQty','estStartDate','estEndDate'];
+  const headers = fields.map(f=>map[f]).filter(Boolean);
+  if(!headers.length) return rows;
+  return rows.map(r=>{ const o={}; headers.forEach(h=>{ o[h]=r[h]; }); return o; });
+}
+function slimForSource(key, rows){
+  if(key==='stock') return slimStockRows(rows);
+  if(key==='backorder') return slimKeyValueRows(rows,'backOrder',['finalProdDate','qtyDelivery','jobOrder','custName']);
+  if(key==='sale') return slimKeyValueRows(rows,'actualSale',['saleDate','custName']);
+  if(key==='cap') return slimKeyValueRows(rows,'capPerDay');
+  if(key==='w10') return slimKeyValueRows(rows,'stockW10');
+  if(key==='wip') return slimKeyValueRows(rows,'stockWIP',['taskName']);
+  if(key==='job') return slimJobRows(rows);
+  if(key==='estship') return slimEstShipRows(rows);
+  return rows;
+}
+
+// ---------- LINK PARSING ----------
+function extractDriveId(url){
+  const patterns = [/\/spreadsheets\/d\/([-\w]{20,})/, /\/file\/d\/([-\w]{20,})/, /[?&]id=([-\w]{20,})/, /\/folders\/([-\w]{20,})/];
+  for(const p of patterns){ const m = url.match(p); if(m) return m[1]; }
+  return null;
+}
+function extractGid(url){ const m = url.match(/[#&?]gid=([0-9]+)/); return m ? m[1] : '0'; }
+function isNativeSheet(url){ return url.includes('/spreadsheets/'); }
+
+function isSharePointOrOneDrive(url){
+  try{
+    const host = new URL(url).hostname.toLowerCase();
+    return host.includes('sharepoint.com') || host.includes('onedrive.live.com') || host.includes('1drv.ms') || host.includes('sharepointonline.com');
+  }catch(e){ return false; }
+}
+function getGasProxyUrl(){
+  const v = document.getElementById('link-gasproxy').value.trim();
+  return v || null;
+}
+function base64ToArrayBuffer(base64){
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+// Fetches a file server-side via a deployed Google Apps Script Web App, which has no CORS
+// restriction (CORS is a browser-only rule). Works for Google Drive .xlsx and for
+// SharePoint/OneDrive links shared as "Anyone with the link".
+async function fetchViaProxy(fileUrl){
+  const proxyUrl = getGasProxyUrl();
+  if(!proxyUrl) return null;
+  const res = await fetch(proxyUrl + '?url=' + encodeURIComponent(fileUrl));
+  if(!res.ok) throw new Error('เรียก GAS Proxy ไม่สำเร็จ (สถานะ '+res.status+') ตรวจสอบว่า deploy Web App ถูกต้องและตั้งค่า Who has access เป็น Anyone');
+  const json = await res.json();
+  if(json.error) throw new Error('GAS Proxy: ' + json.error);
+  if(!json.base64) throw new Error('GAS Proxy ตอบกลับมาไม่มีข้อมูลไฟล์');
+  const buf = base64ToArrayBuffer(json.base64);
+  const ct = (json.contentType||'').toLowerCase();
+  if(ct.includes('csv') || ct.includes('text/plain')){
+    // decode as proper UTF-8 text (not atob directly) so Thai characters aren't corrupted
+    const text = new TextDecoder('utf-8').decode(new Uint8Array(buf));
+    return parseCSVText(text);
+  }
+  return parseWorkbookBuffer(buf);
+}
+async function fetchFromLink(url){
+  if(isSharePointOrOneDrive(url)){
+    const viaProxy = await fetchViaProxy(url).catch(e=>{ throw e; });
+    if(viaProxy) return viaProxy;
+    throw new Error('ลิงก์นี้เป็น SharePoint/OneDrive ซึ่งเบราว์เซอร์ดึงไฟล์ข้ามโดเมนตรงๆ ไม่ได้เลย (ติด CORS แน่นอน) — วาง "GAS Proxy URL" ไว้ด้านบนแล้วลองใหม่ หรือกด "📁 อัปโหลดไฟล์" แทน');
+  }
+  const id = extractDriveId(url);
+  if(!id){
+    const viaProxy = await fetchViaProxy(url).catch(()=>null);
+    if(viaProxy) return viaProxy;
+    throw new Error('ไม่พบรหัสไฟล์ในลิงก์ที่วาง กรุณาตรวจสอบว่าเป็นลิงก์ Google Sheets หรือ Google Drive ที่ถูกต้อง (หรือใช้ปุ่มอัปโหลดไฟล์แทนหากเป็นลิงก์จากระบบอื่น)');
+  }
+  if(isNativeSheet(url)){
+    const gid = extractGid(url);
+    const csvUrl = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`;
+    try{
+      const res = await fetch(csvUrl);
+      if(!res.ok) throw new Error('สถานะ '+res.status);
+      const text = await res.text();
+      // Google sometimes returns 200 OK with an HTML "sign in required" page instead of real CSV
+      // when sharing permissions are stricter than they look — catch that case explicitly.
+      if(text.trim().startsWith('<')) throw new Error('ได้ HTML แทน CSV (สิทธิ์การแชร์อาจไม่ใช่ "Anyone with the link")');
+      return parseCSVText(text);
+    }catch(directErr){
+      const viaProxy = await fetchViaProxy(csvUrl).catch(e=>{ throw e; });
+      if(viaProxy) return viaProxy;
+      throw new Error('ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ (' + directErr.message + ') ตรวจสอบสิทธิ์การแชร์ไฟล์เป็น "ทุกคนที่มีลิงก์ดูได้" หรือวาง "GAS Proxy URL" ไว้ด้านบนแล้วลองใหม่');
+    }
+  } else {
+    const dlUrl = `https://drive.google.com/uc?export=download&id=${id}`;
+    try{
+      const res = await fetch(dlUrl);
+      if(!res.ok) throw new Error('สถานะ '+res.status);
+      const buf = await res.arrayBuffer();
+      return parseWorkbookBuffer(buf);
+    }catch(directErr){
+      const viaProxy = await fetchViaProxy(dlUrl).catch(e=>{ throw e; });
+      if(viaProxy) return viaProxy;
+      throw new Error('ดึงไฟล์จาก Google Drive ไม่สำเร็จ (ติด CORS) — วาง "GAS Proxy URL" ไว้ด้านบนแล้วลองใหม่ หรือกด "📁 อัปโหลดไฟล์" แทน');
+    }
+  }
+}
+// Scans the first few rows of raw array-of-arrays data to find the row that looks most
+// like a real header row (matches known column aliases), rather than blindly assuming
+// row 1 is the header — real exports often have a title/report-name row above the headers.
+function rowsFromSheet(aoa){
+  if(!aoa || !aoa.length) return [];
+  let bestIdx = 0, bestScore = -1;
+  const scanLimit = Math.min(10, aoa.length);
+  for(let i=0;i<scanLimit;i++){
+    const row = aoa[i] || [];
+    let score = 0;
+    row.forEach(cell=>{
+      const n = normKey(cell);
+      if(!n) return;
+      for(const field in ALIASES){
+        if(ALIASES[field].includes(n)){ score++; break; }
+      }
+    });
+    if(score > bestScore){ bestScore = score; bestIdx = i; }
+  }
+  const headers = (aoa[bestIdx]||[]).map(h=>String(h===undefined||h===null?'':h).trim());
+  return aoa.slice(bestIdx+1)
+    .filter(r=>r.some(c=>c!==''&&c!==null&&c!==undefined))
+    .map(r=>{
+      const obj = {};
+      headers.forEach((h,idx)=>{ if(h) obj[h]=r[idx]; });
+      return obj;
+    });
+}
+function parseCSVText(text){
+  const parsed = Papa.parse(text, { header:false, skipEmptyLines:true });
+  return rowsFromSheet(parsed.data);
+}
+function parseWorkbookBuffer(buf){
+  const wb = XLSX.read(buf, { type:'array', cellDates:true });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const aoa = XLSX.utils.sheet_to_json(sheet, { header:1, defval:'' });
+  return rowsFromSheet(aoa);
+}
+function parseFileLocal(file){
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onerror = ()=>reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
+    if(file.name.toLowerCase().endsWith('.csv')){
+      reader.onload = ()=>resolve(parseCSVText(reader.result));
+      reader.readAsText(file);
+    } else {
+      reader.onload = ()=>{
+        try{ resolve(parseWorkbookBuffer(reader.result)); }catch(e){ reject(e); }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+  });
+}
+
+// ---------- STATUS UI ----------
+function setStatus(key, status, msg){
+  state.status[key] = status;
+  const chip = document.querySelector(`[data-chip="${key}"]`);
+  const dot = chip.querySelector('.dot');
+  dot.className = 'dot' + (status==='ok'?' ok':status==='error'?' err':status==='loading'?' loading':'');
+  const rowCount = state.raw[key].length;
+  let text = SRC_LABELS[key] + ': ';
+  if(status==='idle') text += 'ยังไม่โหลด';
+  else if(status==='loading') text += 'กำลังโหลด...';
+  else if(status==='ok') text += `โหลดแล้ว ${rowCount} แถว`;
+  else if(status==='error') text += 'โหลดไม่สำเร็จ';
+  chip.lastChild.textContent = text;
+  const errArea = document.getElementById('errorArea');
+  if(status==='error' && msg){
+    const box = document.createElement('div');
+    box.className='err-box';
+    box.textContent = `[${SRC_LABELS[key]}] ${msg}`;
+    errArea.appendChild(box);
+  }
+}
+
+async function loadSource(key, url){
+  document.getElementById('errorArea').innerHTML='';
+  setStatus(key,'loading');
+  try{
+    const data = await fetchFromLink(url);
+    state.raw[key] = slimForSource(key, data);
+    setStatus(key,'ok');
+    saveLinksToStorage();
+    await persistData(key);
+    recompute();
+  }catch(e){
+    setStatus(key,'error', e.message || 'เกิดข้อผิดพลาดไม่ทราบสาเหตุ (อาจติด CORS) — กรุณาใช้ปุ่มอัปโหลดไฟล์แทน');
+  }
+}
+
+// ---------- MERGE + COMPUTE ----------
+function toNum(v){ const n = parseFloat(String(v).replace(/,/g,'')); return isNaN(n)?0:n; }
+function toDate(v){
+  if(!v) return null;
+  if(v instanceof Date) return v;
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+}
+// Normalizes a Job Order value for comparison across files — trims whitespace, ignores case,
+// and strips a trailing ".0" that spreadsheets often add when a text code gets stored as a number.
+function normJobOrder(v){
+  return String(v===null||v===undefined?'':v).trim().toUpperCase().replace(/\.0+$/,'');
+}
+
+function recompute(){
+  const stockRows = state.raw.stock;
+  if(!stockRows.length){ renderEmpty(); return; }
+  const stockMap = buildFieldMap(Object.keys(stockRows[0]||{}));
+  if(!stockMap.item){
+    const headers = Object.keys(stockRows[0]||{}).filter(h=>h).join(', ') || '(ไม่พบหัวคอลัมน์เลย)';
+    document.getElementById('errorArea').innerHTML = `<div class="err-box">โหลดไฟล์ Stock Onhand สำเร็จ (${stockRows.length} แถว) แต่ระบบหาคอลัมน์ "Item" ไม่เจอโดยอัตโนมัติ — หัวคอลัมน์ที่อ่านได้: ${headers}. กรุณาตรวจสอบว่าแถวหัวตารางมีคอลัมน์ชื่อ "Item" (หรือใกล้เคียง เช่น Item Code, SKU) อยู่จริง</div>`;
+    renderEmpty();
+    return;
+  }
+  const boRows = state.raw.backorder;
+  const boMap = boRows.length ? buildFieldMap(Object.keys(boRows[0]||{})) : {};
+  const saleRows = state.raw.sale;
+  const saleMap = saleRows.length ? buildFieldMap(Object.keys(saleRows[0]||{})) : {};
+  const capRows = state.raw.cap;
+  const capMap = capRows.length ? buildFieldMap(Object.keys(capRows[0]||{})) : {};
+  const w10Rows = state.raw.w10;
+  const w10Map = w10Rows.length ? buildFieldMap(Object.keys(w10Rows[0]||{})) : {};
+  const wipRows = state.raw.wip;
+  const wipMap = wipRows.length ? buildFieldMap(Object.keys(wipRows[0]||{})) : {};
+  const jobRows = state.raw.job;
+  const jobMap = jobRows.length ? buildFieldMap(Object.keys(jobRows[0]||{})) : {};
+  const estshipRows = state.raw.estship;
+  const estshipMap = estshipRows.length ? buildFieldMap(Object.keys(estshipRows[0]||{})) : {};
+
+  // index backorder, sale, cap by item
+  const boByItem = {};
+  const boDateByItem = {}; // soonest Final Production Date per item, from the Back Order file
+  const boQtyDeliveryByItem = {}; // Quantity Delivery per item, from the Back Order file
+  let boHasQtyDelivery = false;
+  boRows.forEach(r=>{
+    const item = String(r[boMap.item]||'').trim();
+    if(!item) return;
+    const val = boMap.backOrder ? toNum(r[boMap.backOrder]) : toNum(Object.values(r).find(v=>!isNaN(parseFloat(v))) || 0);
+    boByItem[item] = (boByItem[item]||0) + val;
+    if(boMap.finalProdDate){
+      const d = toDate(r[boMap.finalProdDate]);
+      if(d && (!boDateByItem.hasOwnProperty(item) || d < boDateByItem[item])) boDateByItem[item] = d;
+    }
+    if(boMap.qtyDelivery){
+      boHasQtyDelivery = true;
+      boQtyDeliveryByItem[item] = (boQtyDeliveryByItem[item]||0) + toNum(r[boMap.qtyDelivery]);
+    }
+  });
+  const saleByItem = {};
+  const saleMonthsGlobal = new Set(); // all distinct months present anywhere in the Actual Sale file
+  saleRows.forEach(r=>{
+    const item = String(r[saleMap.item]||'').trim();
+    if(!item) return;
+    let val;
+    if(saleMap.actualSale){ val = toNum(r[saleMap.actualSale]); }
+    else {
+      val = Object.entries(r).reduce((sum,[k,v])=>{
+        if(k===saleMap.item || k===saleMap.displayName) return sum;
+        const n = parseFloat(String(v).replace(/,/g,''));
+        return sum + (isNaN(n)?0:n);
+      },0);
+    }
+    saleByItem[item] = (saleByItem[item]||0) + val;
+    if(saleMap.saleDate){
+      const d = toDate(r[saleMap.saleDate]);
+      if(d) saleMonthsGlobal.add(monthKeyOf(d));
+    }
+  });
+  const capByItem = {};
+  capRows.forEach(r=>{
+    const item = String(r[capMap.item]||'').trim();
+    if(!item) return;
+    const val = capMap.capPerDay ? toNum(r[capMap.capPerDay]) : toNum(Object.values(r).find(v=>!isNaN(parseFloat(v))) || 0);
+    capByItem[item] = capByItem.hasOwnProperty(item) ? Math.max(capByItem[item], val) : val;
+  });
+  const w10ByItem = {};
+  w10Rows.forEach(r=>{
+    const item = String(r[w10Map.item]||'').trim();
+    if(!item) return;
+    const val = w10Map.stockW10 ? toNum(r[w10Map.stockW10]) : toNum(Object.values(r).find(v=>!isNaN(parseFloat(v))) || 0);
+    w10ByItem[item] = (w10ByItem[item]||0) + val;
+  });
+  const wipByItem = {};
+  wipRows.forEach(r=>{
+    const item = String(r[wipMap.item]||'').trim();
+    if(!item) return;
+    const val = wipMap.stockWIP ? toNum(r[wipMap.stockWIP]) : toNum(Object.values(r).find(v=>!isNaN(parseFloat(v))) || 0);
+    wipByItem[item] = (wipByItem[item]||0) + val;
+  });
+  const jobCountByItem = {};
+  jobRows.forEach(r=>{
+    const item = String(r[jobMap.item]||'').trim();
+    if(!item) return;
+    jobCountByItem[item] = (jobCountByItem[item]||0) + 1;
+  });
+  // precise "in production" check: match Back Order lines to Job Task records by Job Order
+  const jobOrderSet = new Set();
+  if(jobMap.jobOrder){
+    jobRows.forEach(r=>{
+      const jo = normJobOrder(r[jobMap.jobOrder]);
+      if(jo) jobOrderSet.add(jo);
+    });
+  }
+  const matchedJobItemSet = new Set();
+  if(boMap.jobOrder && jobMap.jobOrder){
+    boRows.forEach(r=>{
+      const item = String(r[boMap.item]||'').trim();
+      const jo = normJobOrder(r[boMap.jobOrder]);
+      if(item && jo && jobOrderSet.has(jo)) matchedJobItemSet.add(item);
+    });
+  }
+  const jobOrderLinkAvailable = !!(boMap.jobOrder && jobMap.jobOrder);
+  const includeDelivery = document.getElementById('toggleQtyDelivery').checked;
+  const mtoMode = document.getElementById('toggleMTO').checked;
+  const urgentDays = parseInt(document.getElementById('urgentDays').value,10) || 0;
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  // Aggregate Stock Onhand rows by Item first — a SKU may appear on more than one row
+  // (e.g. one row per warehouse/lot). On Hand, Committed, Quantity Delivery and the stock
+  // file's own Back Order column are summed across duplicate rows so each SKU shows once.
+  // Display Name / Type / Min / Max keep the first value seen; Final Production Date keeps the soonest.
+  const stockAgg = {};
+  stockRows.forEach(r=>{
+    const item = String(r[stockMap.item]||'').trim();
+    if(!item) return;
+    if(!stockAgg[item]){
+      stockAgg[item] = {
+        item,
+        displayName: stockMap.displayName ? r[stockMap.displayName] : '',
+        type: String(stockMap.mtoMts ? r[stockMap.mtoMts] : '').trim().toUpperCase(),
+        maxQ: stockMap.maxQty ? toNum(r[stockMap.maxQty]) : 0,
+        minQ: stockMap.minQty ? toNum(r[stockMap.minQty]) : 0,
+        onHand: 0, committed: 0, qtyDelivery: 0, backOrderFromStock: 0, stockFpd: null, qtyPallet: 0
+      };
+    }
+    const agg = stockAgg[item];
+    agg.onHand += stockMap.onHand ? toNum(r[stockMap.onHand]) : 0;
+    agg.committed += stockMap.committed ? toNum(r[stockMap.committed]) : 0;
+    agg.qtyDelivery += stockMap.qtyDelivery ? toNum(r[stockMap.qtyDelivery]) : 0;
+    agg.backOrderFromStock += stockMap.backOrder ? toNum(r[stockMap.backOrder]) : 0;
+    if(!agg.qtyPallet && stockMap.qtyPallet){
+      const qp = toNum(r[stockMap.qtyPallet]);
+      if(qp>0) agg.qtyPallet = qp;
+    }
+    const rowFpd = stockMap.finalProdDate ? toDate(r[stockMap.finalProdDate]) : null;
+    if(rowFpd && (!agg.stockFpd || rowFpd < agg.stockFpd)) agg.stockFpd = rowFpd;
+  });
+
+  const merged = Object.values(stockAgg).map(agg=>{
+    const item = agg.item;
+    const displayName = agg.displayName;
+    const type = agg.type;
+    const maxQ = agg.maxQ;
+    const minQ = agg.minQ;
+    const onHand = agg.onHand;
+    const backOrder = boByItem.hasOwnProperty(item) ? boByItem[item] : agg.backOrderFromStock;
+    // Quantity Delivery: prefer the Back Order file's own column, fall back to Stock Onhand's
+    const qtyDelivery = boHasQtyDelivery ? (boQtyDeliveryByItem.hasOwnProperty(item) ? boQtyDeliveryByItem[item] : 0) : agg.qtyDelivery;
+    const committed = agg.committed;
+    const stockFpd = agg.stockFpd;
+    const boFpd = boDateByItem.hasOwnProperty(item) ? boDateByItem[item] : null;
+    // use the soonest date between Stock Onhand and Back Order files (the nearer deadline wins)
+    let fpd = stockFpd;
+    if(boFpd && (!fpd || boFpd < fpd)) fpd = boFpd;
+    const saleMonthCount = saleMonthsGlobal.size;
+    const avgSale = saleByItem.hasOwnProperty(item) ? (saleMonthCount>0 ? saleByItem[item]/saleMonthCount : saleByItem[item]) : null;
+    const capPerDay = capByItem.hasOwnProperty(item) ? capByItem[item] : null;
+    const stockW10 = w10ByItem.hasOwnProperty(item) ? w10ByItem[item] : 0;
+    const stockWIP = wipByItem.hasOwnProperty(item) ? wipByItem[item] : 0;
+    const ttl = onHand + stockW10 + stockWIP;
+    const qtyPallet = agg.qtyPallet || 0;
+    const palletCount = qtyPallet>0 ? Math.ceil(onHand / qtyPallet) : null;
+    // "มี Job" if matched precisely by Job Order, OR (fallback) any Job Task exists for this Item at all
+    const hasJob = matchedJobItemSet.has(item) || jobCountByItem.hasOwnProperty(item);
+
+    const deliveryPart = includeDelivery ? qtyDelivery : 0;
+    const available = onHand + backOrder + deliveryPart - committed;
+
+    let suggested = 0;
+    if(mtoMode && type==='MTO'){
+      suggested = Math.max(0, committed + backOrder - onHand - deliveryPart);
+    } else {
+      suggested = Math.max(0, maxQ - onHand - deliveryPart);
+    }
+
+    let daysOfStock = null;
+    if(avgSale && avgSale>0){ daysOfStock = Math.round(ttl / (avgSale/30)); }
+    let daysOfStockFG = null;
+    if(avgSale && avgSale>0){ daysOfStockFG = Math.round(onHand / (avgSale/30)); }
+
+    let dueSoon = false;
+    if(fpd){
+      const diffDays = Math.round((fpd - today)/86400000);
+      dueSoon = diffDays <= urgentDays;
+    }
+    const urgent = suggested>0 && dueSoon;
+
+    // capacity feasibility: can the daily cap finish the suggested qty before Final Production Date?
+    let daysNeeded = null, daysAvail = null, feasible = null;
+    if(capPerDay && capPerDay>0 && suggested>0){
+      daysNeeded = Math.ceil(suggested / capPerDay);
+      if(fpd){
+        daysAvail = Math.max(0, Math.floor((fpd - today)/86400000));
+        feasible = daysNeeded <= daysAvail;
+      }
+    }
+
+    return { item, displayName, type, maxQ, minQ, onHand, backOrder, qtyDelivery, committed,
+      available, suggested, avgSale, daysOfStock, fpd, urgent, needProd: suggested>0,
+      capPerDay, daysNeeded, daysAvail, feasible, stockW10, stockWIP, ttl, hasJob, qtyPallet, palletCount, daysOfStockFG };
+  }).filter(r=>r.item);
+
+  state.merged = merged;
+  state.fieldMaps = { stock: stockMap, backorder: boMap, sale: saleMap, cap: capMap, w10: w10Map, wip: wipMap, job: jobMap, estship: estshipMap };
+  renderAll();
+}
+
+// ---------- RENDER: TABLE ----------
+const COLUMNS = [
+  {key:'item', label:'Item'},
+  {key:'displayName', label:'Display Name', cls:'name-cell'},
+  {key:'type', label:'ประเภท'},
+  {key:'onHand', label:'On Hand', num:true},
+  {key:'stockW10', label:'Stock W10', num:true},
+  {key:'stockWIP', label:'Stock WIP', num:true},
+  {key:'ttl', label:'TTL', num:true},
+  {key:'backOrder', label:'Back Order', num:true},
+  {key:'qtyDelivery', label:'Quantity Delivery', num:true},
+  {key:'committed', label:'Committed', num:true},
+  {key:'minQ', label:'Min', num:true},
+  {key:'maxQ', label:'Max', num:true},
+  {key:'suggested', label:'สั่งผลิต/เติม', num:true},
+  {key:'capPerDay', label:'Cap/วัน', num:true},
+  {key:'avgSale', label:'ยอดขาย~/เดือน', num:true},
+  {key:'daysOfStock', label:'Days of Stock (TTL)', num:true},
+  {key:'daysOfStockFG', label:'Days of Stock (FG)', num:true},
+  {key:'fpd', label:'Final Prod. Date'},
+  {key:'status', label:'สถานะ'},
+  {key:'hasJob', label:'สถานะขึ้นแผน'},
+  {key:'qtyPallet', label:'Qty/Pallet', num:true},
+  {key:'palletCount', label:'จำนวนพาเลท', num:true}
+];
+
+function fmtDate(d){ if(!d) return '—'; return d.toLocaleDateString('th-TH',{year:'numeric',month:'2-digit',day:'2-digit'}); }
+function fmtNum(n){ return n===null||n===undefined ? '—' : Math.round(n).toLocaleString('en-US'); }
+
+function getFiltered(){
+  let rows = state.merged.slice();
+  const f = state.filters;
+  if(f.q) rows = rows.filter(r=> r.item.toLowerCase().includes(f.q) || String(r.displayName).toLowerCase().includes(f.q));
+  if(f.type) rows = rows.filter(r=>r.type===f.type);
+  if(f.needOnly) rows = rows.filter(r=>r.needProd);
+  if(f.urgentOnly) rows = rows.filter(r=>r.urgent);
+  if(f.onHand==='zero') rows = rows.filter(r=>r.onHand===0);
+  else if(f.onHand==='nonzero') rows = rows.filter(r=>r.onHand>0);
+  if(f.hasBO) rows = rows.filter(r=>r.backOrder>0);
+  if(f.dateFrom) rows = rows.filter(r=>r.fpd && r.fpd.getTime() >= f.dateFrom.getTime());
+  if(f.dateTo) rows = rows.filter(r=>r.fpd && r.fpd.getTime() <= f.dateTo.getTime());
+  const {key,dir} = state.sort;
+  rows.sort((a,b)=>{
+    let av=a[key], bv=b[key];
+    if(key==='fpd'){ av = av?av.getTime():-Infinity; bv = bv?bv.getTime():-Infinity; }
+    if(typeof av === 'string'){ av=av.toLowerCase(); bv=String(bv).toLowerCase(); }
+    if(av===null||av===undefined) av=-Infinity;
+    if(bv===null||bv===undefined) bv=-Infinity;
+    if(av<bv) return dir==='asc'?-1:1;
+    if(av>bv) return dir==='asc'?1:-1;
+    return 0;
+  });
+  return rows;
+}
+
+function renderHead(){
+  const tr = document.getElementById('tableHead');
+  tr.innerHTML='';
+  COLUMNS.forEach(c=>{
+    const th = document.createElement('th');
+    const arrow = state.sort.key===c.key ? (state.sort.dir==='asc'?'▲':'▼') : '';
+    th.innerHTML = `${c.label}<span class="arrow">${arrow}</span>`;
+    th.onclick = ()=>{
+      if(state.sort.key===c.key) state.sort.dir = state.sort.dir==='asc'?'desc':'asc';
+      else { state.sort.key=c.key; state.sort.dir='desc'; }
+      updateView();
+    };
+    tr.appendChild(th);
+  });
+}
+
+function renderTableBody(rows){
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML='';
+  rows.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.className = 'clickable-row';
+    tr.title = 'คลิกเพื่อดูรายละเอียด Back Order ของ Item นี้';
+    tr.addEventListener('click', ()=> openItemDetail(r.item));
+    let statusHtml;
+    if(r.urgent) statusHtml = '<span class="badge urgent">🔴 ด่วน</span>';
+    else if(r.needProd) statusHtml = '<span class="badge need">🟠 ต้องผลิต</span>';
+    else statusHtml = '<span class="badge ok">🟢 ปกติ</span>';
+
+    tr.innerHTML = `
+      <td>${r.item}</td>
+      <td class="name-cell" title="${r.displayName||''}">${r.displayName||''}</td>
+      <td><span class="type-pill">${r.type||'—'}</span></td>
+      <td class="num">${fmtNum(r.onHand)}</td>
+      <td class="num">${fmtNum(r.stockW10)}</td>
+      <td class="num">${fmtNum(r.stockWIP)}</td>
+      <td class="num" style="font-weight:700;">${fmtNum(r.ttl)}</td>
+      <td class="num">${fmtNum(r.backOrder)}</td>
+      <td class="num">${fmtNum(r.qtyDelivery)}</td>
+      <td class="num">${fmtNum(r.committed)}</td>
+      <td class="num">${fmtNum(r.minQ)}</td>
+      <td class="num">${fmtNum(r.maxQ)}</td>
+      <td class="num" style="font-weight:700;${r.suggested>0?'color:var(--amber);':''}">${fmtNum(r.suggested)}</td>
+      <td class="num">${r.capPerDay===null||r.capPerDay===undefined?'—':fmtNum(r.capPerDay)}</td>
+      <td class="num">${r.avgSale===null?'—':fmtNum(r.avgSale)}</td>
+      <td class="num">${r.daysOfStock===null?'—':fmtNum(r.daysOfStock)}</td>
+      <td class="num">${r.daysOfStockFG===null?'—':fmtNum(r.daysOfStockFG)}</td>
+      <td>${fmtDate(r.fpd)}</td>
+      <td>${statusHtml}</td>
+      <td>${r.hasJob ? '<span class="badge ok">✅ มี Job</span>' : '<span class="badge need">⏳ ยังไม่มี Job</span>'}</td>
+      <td class="num">${r.qtyPallet>0?fmtNum(r.qtyPallet):'—'}</td>
+      <td class="num" style="font-weight:700;">${r.palletCount===null?'—':fmtNum(r.palletCount)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('rowCount').textContent = `แสดง ${rows.length} จาก ${state.merged.length} รายการ`;
+  renderTableFoot(rows);
+}
+
+function renderTableFoot(rows){
+  const sums = {
+    onHand: rows.reduce((s,r)=>s+(r.onHand||0),0),
+    stockW10: rows.reduce((s,r)=>s+(r.stockW10||0),0),
+    stockWIP: rows.reduce((s,r)=>s+(r.stockWIP||0),0),
+    ttl: rows.reduce((s,r)=>s+(r.ttl||0),0),
+    backOrder: rows.reduce((s,r)=>s+(r.backOrder||0),0)
+  };
+  const tr = document.getElementById('tableFoot');
+  tr.innerHTML = COLUMNS.map(c=>{
+    if(c.key==='item') return `<td>รวมทั้งหมด</td>`;
+    if(sums.hasOwnProperty(c.key)) return `<td class="num">${fmtNum(sums[c.key])}</td>`;
+    return `<td class="${c.cls||''}"></td>`;
+  }).join('');
+}
+
+// ---------- ITEM DETAIL MODAL ----------
+function openItemDetail(item){
+  const boMap = state.fieldMaps.backorder || {};
+  const boRows = state.raw.backorder || [];
+  const lines = boMap.item ? boRows.filter(r=> String(r[boMap.item]||'').trim() === item) : [];
+
+  const summary = state.merged.find(r=>r.item===item);
+  document.getElementById('detailItemCode').textContent = item;
+  document.getElementById('detailItemName').textContent = summary ? (summary.displayName||'') : '';
+
+  // Task Name from Stock WIP — current production stage for this item
+  const wipMap = state.fieldMaps.wip || {};
+  const wipRowsAll = state.raw.wip || [];
+  const wipLine = wipMap.item ? wipRowsAll.find(r=> String(r[wipMap.item]||'').trim() === item) : null;
+  const taskName = (wipLine && wipMap.taskName) ? wipLine[wipMap.taskName] : null;
+  const taskNameEl = document.getElementById('detailTaskName');
+  if(taskName){
+    taskNameEl.style.display = 'block';
+    taskNameEl.textContent = '🏭 ขั้นตอนการผลิตปัจจุบัน (Stock WIP): ' + taskName;
+  } else {
+    taskNameEl.style.display = 'none';
+  }
+
+  // Index Job Task records by Job Order for lookup
+  const jobMap = state.fieldMaps.job || {};
+  const jobRowsAll = state.raw.job || [];
+  const jobByOrder = {};
+  const jobsByItem = {};
+  jobRowsAll.forEach(r=>{
+    if(jobMap.jobOrder){
+      const jo = normJobOrder(r[jobMap.jobOrder]);
+      if(jo && !jobByOrder[jo]) jobByOrder[jo] = r; // first match wins if duplicated
+    }
+    if(jobMap.item){
+      const it = String(r[jobMap.item]||'').trim();
+      if(it){ (jobsByItem[it] = jobsByItem[it]||[]).push(r); }
+    }
+  });
+
+
+  const stockW10Val = summary ? summary.stockW10 : 0;
+  const stockWIPVal = summary ? summary.stockWIP : 0;
+
+  const combined = lines.map(r=>{
+    const fpd = boMap.finalProdDate ? toDate(r[boMap.finalProdDate]) : null;
+    const backOrder = boMap.backOrder ? toNum(r[boMap.backOrder]) : 0;
+    const qtyDelivery = boMap.qtyDelivery ? toNum(r[boMap.qtyDelivery]) : null;
+    const jobOrderRaw = boMap.jobOrder ? r[boMap.jobOrder] : '';
+    const custName = boMap.custName ? r[boMap.custName] : '';
+    const jobOrder = boMap.jobOrder ? normJobOrder(jobOrderRaw) : '';
+    let jobRec = jobOrder ? jobByOrder[jobOrder] : null;
+    let matchType = jobRec ? 'order' : null;
+    if(!jobRec && jobsByItem[item] && jobsByItem[item].length){
+      jobRec = jobsByItem[item][0]; // fallback: no Job Order match, use any Job Task for this Item
+      matchType = 'item';
+    }
+    const inProduction = !!jobRec;
+
+    // If Back Order itself has no Job Order value, but we matched via Item, show the
+    // Job Order (or Job No) from the matched Job Task record instead of a blank dash
+    let jobOrderFromJobTask = null;
+    if(!jobOrderRaw && matchType==='item' && jobRec){
+      jobOrderFromJobTask = jobMap.jobOrder ? jobRec[jobMap.jobOrder] : (jobMap.jobNo ? jobRec[jobMap.jobNo] : null);
+    }
+    const planStatusRaw = (jobRec && jobMap.jobStatus) ? jobRec[jobMap.jobStatus] : null;
+
+    let machine=null, needed=null, completed=null, remain=null, estStart=null, estEnd=null, onTime=null, stockLeft=null;
+    if(jobRec){
+      machine = jobMap.usingMachine ? jobRec[jobMap.usingMachine] : null;
+      needed = jobMap.neededQty ? toNum(jobRec[jobMap.neededQty]) : null;
+      completed = jobMap.completedQty ? toNum(jobRec[jobMap.completedQty]) : null;
+      remain = jobMap.remainQty ? toNum(jobRec[jobMap.remainQty]) : null;
+      estStart = jobMap.estStartDate ? toDate(jobRec[jobMap.estStartDate]) : null;
+      estEnd = jobMap.estEndDate ? toDate(jobRec[jobMap.estEndDate]) : null;
+      if(estEnd && fpd) onTime = estEnd.getTime() <= fpd.getTime();
+      if(remain!==null) stockLeft = stockW10Val + stockWIPVal - remain;
+    }
+    return { fpd, backOrder, qtyDelivery, custName, jobOrderRaw, jobOrderFromJobTask, inProduction, matchType, planStatusRaw, machine, needed, completed, remain, estStart, estEnd, onTime, stockLeft };
+  });
+
+  // Collapse duplicate rows: multiple Back Order lines sharing the same Job Order,
+  // Final Production Date, and Customer are merged into one row (summing quantities)
+  // instead of repeating the same Job Task details on every line.
+  const groupedMap = {};
+  combined.forEach(l=>{
+    const joKey = normJobOrder(l.jobOrderRaw || l.jobOrderFromJobTask || '');
+    const fpdKey = l.fpd ? l.fpd.getTime() : 'none';
+    const custKey = String(l.custName||'').trim().toLowerCase();
+    const key = joKey + '|' + fpdKey + '|' + custKey;
+    if(!groupedMap[key]){
+      groupedMap[key] = Object.assign({}, l, { backOrder:0, qtyDelivery:0 });
+    }
+    groupedMap[key].backOrder += l.backOrder;
+    groupedMap[key].qtyDelivery = (groupedMap[key].qtyDelivery||0) + (l.qtyDelivery||0);
+  });
+  const combinedGrouped = Object.values(groupedMap).sort((a,b)=>{
+    const at = a.fpd ? a.fpd.getTime() : Infinity;
+    const bt = b.fpd ? b.fpd.getTime() : Infinity;
+    return at - bt;
+  });
+
+  const totalBO = combinedGrouped.reduce((s,l)=>s+l.backOrder,0);
+  const totalQD = combinedGrouped.reduce((s,l)=>s+(l.qtyDelivery||0),0);
+  document.getElementById('detailStats').innerHTML = `
+    <div class="mstat"><div class="mv">${combinedGrouped.length}</div><div class="mk">จำนวนบรรทัด</div></div>
+    <div class="mstat"><div class="mv" style="color:var(--amber);">${fmtNum(totalBO)}</div><div class="mk">รวม Back Order</div></div>
+    <div class="mstat"><div class="mv" style="color:var(--teal);">${fmtNum(totalQD)}</div><div class="mk">รวม Quantity Delivery</div></div>
+  `;
+
+  const tbody = document.getElementById('detailTableBody');
+  if(!combinedGrouped.length){
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">ไม่พบรายการ Back Order สำหรับ Item นี้</td></tr>`;
+  } else {
+    tbody.innerHTML = combinedGrouped.map(l=>{
+      const matchTitle = l.matchType==='order' ? 'จับคู่ผ่าน Job Order' : (l.matchType==='item' ? 'จับคู่ผ่าน Item (ไม่พบ Job Order ตรง)' : '');
+      let inProdHtml;
+      if(!l.inProduction){
+        inProdHtml = '<span class="badge need">⏳ ยังไม่ขึ้นผลิต</span>';
+      } else {
+        const v = String(l.planStatusRaw||'').trim().toLowerCase();
+        let badge;
+        if(v==='yes' || v==='y' || v==='ใช่') badge = `<span class="badge ok" title="${matchTitle}">✅ Yes</span>`;
+        else if(v==='no' || v==='n' || v==='ไม่ใช่') badge = `<span class="badge urgent" title="${matchTitle}">❌ No</span>`;
+        else if(l.planStatusRaw) badge = `<span class="badge partial" title="${matchTitle}">${l.planStatusRaw}</span>`;
+        else badge = `<span class="badge partial" title="${matchTitle}">🟡 มี Job (ไม่พบคอลัมน์ขึ้นแผน)</span>`;
+        inProdHtml = badge;
+      }
+      const onTimeHtml = l.onTime===null ? '—' : (l.onTime
+        ? '<span class="badge ok">✓ ทัน</span>'
+        : '<span class="badge urgent">✗ ไม่ทัน</span>');
+      const stockLeftHtml = l.stockLeft===null ? '—' :
+        (fmtNum(l.stockLeft) + (l.stockLeft<0 ? ' ⚠️' : ''));
+      const stockLeftStyle = (l.stockLeft!==null && l.stockLeft<0) ? 'color:var(--red);font-weight:700;' : '';
+      return `<tr>
+        <td>${fmtDate(l.fpd)}</td>
+        <td class="num">${fmtNum(l.backOrder)}</td>
+        <td class="num">${l.qtyDelivery===null?'—':fmtNum(l.qtyDelivery)}</td>
+        <td>${l.custName||'—'}</td>
+        <td>${l.jobOrderRaw || (l.jobOrderFromJobTask ? `<span style="color:var(--muted);font-style:italic;">${l.jobOrderFromJobTask} (จาก Job Task)</span>` : '—')}</td>
+        <td>${inProdHtml}</td>
+        <td>${onTimeHtml}</td>
+        <td class="num" style="${stockLeftStyle}">${stockLeftHtml}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  document.getElementById('detailModal').style.display = 'flex';
+}
+function closeItemDetail(){ document.getElementById('detailModal').style.display = 'none'; }
+
+// cards reflect the currently filtered/searched rows, not the whole dataset
+function renderCards(rows){
+  const mtoRows = rows.filter(r=>r.type==='MTO');
+  const mtsRows = rows.filter(r=>r.type==='MTS');
+  const sumOnHandAll = rows.reduce((s,r)=>s+(r.onHand||0),0);
+  const onHandSum = arr => arr.reduce((s,r)=>s+r.onHand,0);
+  const palletSum = arr => arr.reduce((s,r)=>s+(r.palletCount||0),0);
+
+  document.getElementById('cardSumMTO').textContent = Math.round(onHandSum(mtoRows)).toLocaleString();
+  document.getElementById('cardSumMTOPallet').textContent = `${palletSum(mtoRows).toLocaleString()} พาเลท`;
+  document.getElementById('cardSumMTS').textContent = Math.round(onHandSum(mtsRows)).toLocaleString();
+  document.getElementById('cardSumMTSPallet').textContent = `${palletSum(mtsRows).toLocaleString()} พาเลท`;
+
+  document.getElementById('cardPallet').textContent = Math.round(sumOnHandAll).toLocaleString();
+  document.getElementById('cardPalletTotal').textContent = `${palletSum(rows).toLocaleString()} พาเลท`;
+}
+
+function updateView(){
+  const rows = getFiltered();
+  renderCards(rows);
+  renderTableBody(rows);
+}
+
+// ---------- RENDER: MONTHLY SALES SUMMARY ----------
+function monthKeyOf(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function monthLabelOf(key){
+  const names=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const [y,m] = key.split('-');
+  return names[parseInt(m,10)-1] + ' ' + y;
+}
+function computeMonthlySales(){
+  const saleRows = state.raw.sale || [];
+  const saleMap = state.fieldMaps.sale || {};
+  const monthsSet = new Set();
+  const byItemMonth = {}; // item -> { monthKey: qty }
+  const byCustMonth = {}; // custName -> { monthKey: qty }
+  const itemCustNames = {}; // item -> Set of customer names (for searching by customer in Item mode)
+  const custItems = {}; // custName -> Set of items purchased (for Total Stock column)
+  let hasUnknownDate = false;
+  saleRows.forEach(r=>{
+    const item = saleMap.item ? String(r[saleMap.item]||'').trim() : '';
+    if(!item) return;
+    let qty;
+    if(saleMap.actualSale){ qty = toNum(r[saleMap.actualSale]); }
+    else {
+      qty = Object.entries(r).reduce((s,[k,v])=>{
+        if(k===saleMap.item) return s;
+        const n = parseFloat(String(v).replace(/,/g,''));
+        return s + (isNaN(n)?0:n);
+      },0);
+    }
+    const custName = saleMap.custName ? String(r[saleMap.custName]||'').trim() : '';
+    let mKey = null;
+    if(saleMap.saleDate){
+      const d = toDate(r[saleMap.saleDate]);
+      if(d) mKey = monthKeyOf(d);
+    }
+    if(custName){
+      if(!itemCustNames[item]) itemCustNames[item] = new Set();
+      itemCustNames[item].add(custName);
+      if(!custItems[custName]) custItems[custName] = new Set();
+      custItems[custName].add(item);
+    }
+    if(!mKey){ hasUnknownDate = true; return; } // can't bucket without a date — skipped from monthly breakdown
+    monthsSet.add(mKey);
+    if(!byItemMonth[item]) byItemMonth[item] = {};
+    byItemMonth[item][mKey] = (byItemMonth[item][mKey]||0) + qty;
+    if(custName){
+      if(!byCustMonth[custName]) byCustMonth[custName] = {};
+      byCustMonth[custName][mKey] = (byCustMonth[custName][mKey]||0) + qty;
+    }
+  });
+  const months = Array.from(monthsSet).sort().slice(-6); // last 6 known months, oldest→newest
+  return { months, byItemMonth, byCustMonth, itemCustNames, custItems, hasUnknownDate, hasDateColumn: !!saleMap.saleDate, hasCustColumn: !!saleMap.custName };
+}
+let salesSummaryCache = null;
+let lastSalesSummaryExport = { mode:'item', months:[], rows:[] };
+function exportSalesSummary(){
+  const { mode, months, rows } = lastSalesSummaryExport;
+  let out;
+  if(mode==='customer'){
+    out = rows.map(r=>{
+      const o = { 'Cust Name': r.cust };
+      months.forEach((m,i)=>{ o[monthLabelOf(m)] = r.values[i]; });
+      o['รวม'] = r.total; o['เฉลี่ย/เดือน'] = Math.round(r.avg); o['รวม Stock'] = r.stockTotal;
+      return o;
+    });
+  } else {
+    const { byItemMonth } = salesSummaryCache || { byItemMonth:{} };
+    out = rows.map(r=>{
+      const o = { 'Item': r.item, 'Display Name': r.displayName };
+      months.forEach(m=>{ o[monthLabelOf(m)] = (byItemMonth[r.item]&&byItemMonth[r.item][m])||0; });
+      o['On Hand']=r.onHand; o['Stock W10']=r.stockW10; o['Stock WIP']=r.stockWIP; o['TTL Stock']=r.ttl;
+      o['Min']=r.minQ; o['Max']=r.maxQ; o['ยอดขายเฉลี่ย/เดือน']=r.avgSale; o['Days of Stock']=r.daysOfStock;
+      return o;
+    });
+  }
+  const ws = XLSX.utils.json_to_sheet(out);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sales Summary');
+  XLSX.writeFile(wb, `sales-summary-${mode}-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+let salesViewMode = 'item'; // 'item' or 'customer'
+function renderSalesSummary(){
+  salesSummaryCache = computeMonthlySales();
+  const { months, hasUnknownDate, hasDateColumn, hasCustColumn } = salesSummaryCache;
+
+  const subEl = document.getElementById('salesSummarySub');
+  if(!hasDateColumn){
+    subEl.textContent = 'ไฟล์ Actual Sale ไม่มีคอลัมน์วันที่ (Sale Date) เลยแยกรายเดือนไม่ได้ — แสดงเฉพาะ Stock และ Days of Stock (จากยอดขายเฉลี่ยรวม) ด้านล่างแทน';
+  } else {
+    subEl.textContent = `แสดงยอดขาย ${months.length} เดือนล่าสุดที่มีข้อมูล` + (hasUnknownDate ? ' (มีบางแถวไม่มีวันที่ ไม่ถูกรวมในรายเดือน แต่ยังรวมอยู่ใน TTL/Days of Stock)' : '') + ' · On Hand สีแดง = สต๊อกเกิน Max';
+    if(!hasCustColumn) subEl.textContent += ' · ไม่พบคอลัมน์ Cust Name ในไฟล์ Actual Sale (โหมดดูแบบ Cust Name จะไม่มีข้อมูล)';
+  }
+
+  renderSalesSummaryHead();
+  filterAndRenderSalesSummary();
+}
+const custSort = { key:'total', dir:'desc' };
+function renderSalesSummaryHead(){
+  const { months } = salesSummaryCache || { months: [] };
+  const headRow = document.getElementById('salesSummaryHead');
+  const table = headRow.closest('table');
+  let headHtml;
+  if(salesViewMode==='customer'){
+    table.classList.add('customer-mode');
+    const arrowFor = key => custSort.key===key ? (custSort.dir==='asc'?'▲':'▼') : '';
+    headHtml = `<th data-sortkey="cust">Cust Name<span class="arrow">${arrowFor('cust')}</span></th>`;
+    months.forEach(m=>{ headHtml += `<th class="num" data-sortkey="m:${m}">${monthLabelOf(m)}<span class="arrow">${arrowFor('m:'+m)}</span></th>`; });
+    headHtml += `<th class="num" data-sortkey="total">รวม<span class="arrow">${arrowFor('total')}</span></th>`;
+    headHtml += `<th class="num" data-sortkey="avg">เฉลี่ย/เดือน<span class="arrow">${arrowFor('avg')}</span></th>`;
+    headHtml += `<th class="num" data-sortkey="stock">รวม Stock<span class="arrow">${arrowFor('stock')}</span></th>`;
+    headRow.innerHTML = headHtml;
+    headRow.querySelectorAll('th').forEach(th=>{
+      th.style.cursor = 'pointer';
+      th.onclick = ()=>{
+        const key = th.dataset.sortkey;
+        if(custSort.key===key) custSort.dir = custSort.dir==='asc'?'desc':'asc';
+        else { custSort.key = key; custSort.dir = 'desc'; }
+        renderSalesSummaryHead();
+        filterAndRenderSalesSummary();
+      };
+    });
+  } else {
+    table.classList.remove('customer-mode');
+    headHtml = '<th>Item</th><th>Display Name</th>';
+    months.forEach(m=>{ headHtml += `<th class="num">${monthLabelOf(m)}</th>`; });
+    headHtml += '<th class="num">On Hand</th><th class="num">Stock W10</th><th class="num">Stock WIP</th><th class="num">TTL Stock</th><th class="num">Min</th><th class="num">Max</th><th class="num">ยอดขายเฉลี่ย/เดือน</th><th class="num">Days of Stock</th>';
+    headRow.innerHTML = headHtml;
+  }
+}
+function filterAndRenderSalesSummary(){
+  const cache = salesSummaryCache || { months: [], byItemMonth: {}, byCustMonth: {}, itemCustNames: {}, custItems: {} };
+  const { months, byItemMonth, byCustMonth, itemCustNames, custItems } = cache;
+  const q = (document.getElementById('salesSummarySearch').value||'').toLowerCase().trim();
+  const stockFilter = document.getElementById('salesStockFilter').value;
+  const body = document.getElementById('salesSummaryBody');
+  const foot = document.getElementById('salesSummaryFoot');
+  const dash = v => (v===null||v===undefined||v===0) ? '—' : fmtNum(v);
+
+  if(salesViewMode==='customer'){
+    let custNames = Object.keys(byCustMonth||{});
+    if(q) custNames = custNames.filter(c=>c.toLowerCase().includes(q));
+    const colCount = 1 + months.length + 3;
+    if(!custNames.length){
+      body.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center;color:var(--muted);padding:20px;">ไม่มีข้อมูล Cust Name (ตรวจสอบว่าไฟล์ Actual Sale มีคอลัมน์ Cust Name หรือไม่)</td></tr>`;
+      foot.innerHTML = '';
+      return;
+    }
+    // build per-customer summary rows first (values + total + average)
+    const monthTotals = months.map(()=>0);
+    const itemToTTL = {};
+    state.merged.forEach(r=>{ itemToTTL[r.item] = r.ttl; });
+    let custRows = custNames.map(cust=>{
+      const values = months.map(m=> (byCustMonth[cust] && byCustMonth[cust][m]) || 0);
+      const total = values.reduce((s,v)=>s+v,0);
+      const avg = months.length ? total/months.length : 0;
+      values.forEach((v,i)=>{ monthTotals[i]+=v; });
+      const items = custItems[cust] ? Array.from(custItems[cust]) : [];
+      const stockTotal = items.reduce((s,it)=> s + (itemToTTL[it]||0), 0);
+      return { cust, values, total, avg, stockTotal };
+    });
+    // sort
+    custRows.sort((a,b)=>{
+      let av,bv;
+      if(custSort.key==='cust'){ av=a.cust.toLowerCase(); bv=b.cust.toLowerCase(); }
+      else if(custSort.key==='total'){ av=a.total; bv=b.total; }
+      else if(custSort.key==='avg'){ av=a.avg; bv=b.avg; }
+      else if(custSort.key==='stock'){ av=a.stockTotal; bv=b.stockTotal; }
+      else if(custSort.key && custSort.key.startsWith('m:')){
+        const mi = months.indexOf(custSort.key.slice(2));
+        av = a.values[mi]||0; bv = b.values[mi]||0;
+      } else { av=a.total; bv=b.total; }
+      if(typeof av==='string'){ if(av<bv) return custSort.dir==='asc'?-1:1; if(av>bv) return custSort.dir==='asc'?1:-1; return 0; }
+      return custSort.dir==='asc' ? av-bv : bv-av;
+    });
+    lastSalesSummaryExport = { mode:'customer', months, rows: custRows };
+    body.innerHTML = custRows.map(r=>{
+      const monthCells = r.values.map(v=>{
+        // highlight months where this customer ordered more than their own monthly average
+        const highlight = v > r.avg && r.avg > 0;
+        return `<td class="num"${highlight?' style="background:var(--amber-bg);color:var(--amber);font-weight:700;"':''}>${dash(v)}</td>`;
+      }).join('');
+      return `<tr><td class="name-cell" title="${r.cust}">${r.cust}</td>${monthCells}<td class="num" style="font-weight:700;">${fmtNum(r.total)}</td><td class="num">${fmtNum(Math.round(r.avg))}</td><td class="num">${fmtNum(r.stockTotal)}</td></tr>`;
+    }).join('');
+    const grandTotal = monthTotals.reduce((s,v)=>s+v,0);
+    const stockGrandTotal = custRows.reduce((s,r)=>s+r.stockTotal,0);
+    foot.innerHTML = `<td>รวมทั้งหมด</td>` + monthTotals.map(v=>`<td class="num">${fmtNum(v)}</td>`).join('') + `<td class="num">${fmtNum(grandTotal)}</td><td></td><td class="num">${fmtNum(stockGrandTotal)}</td>`;
+    return;
+  }
+
+  // Item mode
+  let rows = state.merged.slice();
+  if(q){
+    rows = rows.filter(r=>
+      r.item.toLowerCase().includes(q) ||
+      String(r.displayName).toLowerCase().includes(q) ||
+      (itemCustNames[r.item] && Array.from(itemCustNames[r.item]).some(c=>c.toLowerCase().includes(q)))
+    );
+  }
+  if(stockFilter==='has') rows = rows.filter(r=>r.ttl>0);
+  else if(stockFilter==='none') rows = rows.filter(r=>r.ttl===0);
+  rows.sort((a,b)=> (a.daysOfStock===null?Infinity:a.daysOfStock) - (b.daysOfStock===null?Infinity:b.daysOfStock));
+  lastSalesSummaryExport = { mode:'item', months, rows };
+
+  const colCount = 2 + months.length + 8;
+  if(!rows.length){
+    body.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center;color:var(--muted);padding:20px;">ไม่มีข้อมูล</td></tr>`;
+    foot.innerHTML = '';
+    return;
+  }
+  const monthTotals = months.map(()=>0);
+  const sums = { onHand:0, stockW10:0, stockWIP:0, ttl:0 };
+  body.innerHTML = rows.map(r=>{
+    const monthCells = months.map((m,i)=>{
+      const v = (byItemMonth[r.item] && byItemMonth[r.item][m]) || 0;
+      monthTotals[i] += v;
+      return `<td class="num">${dash(v)}</td>`;
+    }).join('');
+    sums.onHand += r.onHand||0; sums.stockW10 += r.stockW10||0; sums.stockWIP += r.stockWIP||0; sums.ttl += r.ttl||0;
+    const dosStyle = (r.daysOfStock!==null && r.daysOfStock<30) ? 'color:var(--red);font-weight:700;' : '';
+    const overMax = r.maxQ>0 && r.onHand>r.maxQ;
+    const onHandStyle = overMax ? 'color:var(--red);font-weight:700;' : '';
+    const onHandHtml = dash(r.onHand) + (overMax ? ' ⚠️' : '');
+    return `<tr>
+      <td>${r.item}</td>
+      <td class="name-cell" title="${r.displayName||''}">${r.displayName||''}</td>
+      ${monthCells}
+      <td class="num" style="${onHandStyle}" title="${overMax?'On Hand เกิน Max ('+fmtNum(r.maxQ)+')':''}">${onHandHtml}</td>
+      <td class="num">${dash(r.stockW10)}</td>
+      <td class="num">${dash(r.stockWIP)}</td>
+      <td class="num" style="font-weight:700;">${fmtNum(r.ttl)}</td>
+      <td class="num">${dash(r.minQ)}</td>
+      <td class="num">${dash(r.maxQ)}</td>
+      <td class="num">${r.avgSale===null?'—':fmtNum(r.avgSale)}</td>
+      <td class="num" style="${dosStyle}">${r.daysOfStock===null?'—':fmtNum(r.daysOfStock)}</td>
+    </tr>`;
+  }).join('');
+  foot.innerHTML = `<td>รวมทั้งหมด</td><td></td>` +
+    monthTotals.map(v=>`<td class="num">${fmtNum(v)}</td>`).join('') +
+    `<td class="num">${fmtNum(sums.onHand)}</td><td class="num">${fmtNum(sums.stockW10)}</td><td class="num">${fmtNum(sums.stockWIP)}</td><td class="num">${fmtNum(sums.ttl)}</td><td></td><td></td><td></td><td></td>`;
+}
+
+// ---------- RENDER: JOB ORDER LIST (deduplicated + per-machine sequence) ----------
+let jobOrderListCache = null;
+let lastJobOrderRows = [];
+function exportJobOrders(){
+  const rows = lastJobOrderRows.map(g=>({
+    'ลำดับ (Machine)': g.seq, 'Machine': g.machine, 'Job Order': g.jobOrder, 'Item': g.item, 'Item Name': g.itemName,
+    'Needed': g.needed, 'Completed': g.completed, 'Remain': g.remain,
+    'Est. Start': g.estStart?fmtDate(g.estStart):'', 'Est. End': g.estEnd?fmtDate(g.estEnd):'',
+    'Final Prod. Date': g.finalProdDate?fmtDate(g.finalProdDate):'', 'ขึ้นแผน': g.statusText,
+    'Stock W10': g.stockW10, 'Stock WIP': g.stockWIP, 'Task Name (WIP)': g.taskName
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Job Order');
+  XLSX.writeFile(wb, `job-order-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+const jobOrderSort = { key: 'estStart', dir: 'asc' };
+const JOB_ORDER_COLUMNS = [
+  {key:'seq', label:'ลำดับ (Machine)', num:true},
+  {key:'machine', label:'Machine'},
+  {key:'jobOrder', label:'Job Order'},
+  {key:'item', label:'Item'},
+  {key:'itemName', label:'Item Name'},
+  {key:'needed', label:'Needed', num:true},
+  {key:'completed', label:'Completed', num:true},
+  {key:'remain', label:'Remain', num:true},
+  {key:'estStart', label:'Est. Start'},
+  {key:'estEnd', label:'Est. End'},
+  {key:'finalProdDate', label:'Final Prod. Date'},
+  {key:'statusText', label:'ขึ้นแผน'},
+  {key:'stockW10', label:'Stock W10', num:true},
+  {key:'stockWIP', label:'Stock WIP', num:true},
+  {key:'taskName', label:'Task Name (WIP)'}
+];
+function computeJobOrderList(){
+  const jobMap = state.fieldMaps.job || {};
+  const jobRowsAll = state.raw.job || [];
+  if(!jobMap.jobOrder) return { hasJobOrderCol:false, list:[] };
+
+  // Final Production Date lookup: prefer matching by Job Order, fall back to Item
+  const boMap = state.fieldMaps.backorder || {};
+  const boRowsAll = state.raw.backorder || [];
+  const fpdByJobOrder = {};
+  const fpdByItem = {};
+  boRowsAll.forEach(r=>{
+    if(!boMap.finalProdDate) return;
+    const d = toDate(r[boMap.finalProdDate]);
+    if(!d) return;
+    if(boMap.jobOrder){
+      const jo = normJobOrder(r[boMap.jobOrder]);
+      if(jo && (!fpdByJobOrder[jo] || d < fpdByJobOrder[jo])) fpdByJobOrder[jo] = d;
+    }
+    if(boMap.item){
+      const it = String(r[boMap.item]||'').trim();
+      if(it && (!fpdByItem[it] || d < fpdByItem[it])) fpdByItem[it] = d;
+    }
+  });
+
+  // Task Name (current WIP stage) lookup by Item
+  const wipMap = state.fieldMaps.wip || {};
+  const wipRowsAll = state.raw.wip || [];
+  const taskNameByItem = {};
+  if(wipMap.item && wipMap.taskName){
+    wipRowsAll.forEach(r=>{
+      const it = String(r[wipMap.item]||'').trim();
+      if(it && !taskNameByItem[it] && r[wipMap.taskName]) taskNameByItem[it] = r[wipMap.taskName];
+    });
+  }
+
+  const groups = {};
+  jobRowsAll.forEach(r=>{
+    const joRaw = r[jobMap.jobOrder];
+    const jo = normJobOrder(joRaw);
+    if(!jo) return;
+    if(!groups[jo]){
+      groups[jo] = {
+        jobOrder: joRaw,
+        item: jobMap.item ? r[jobMap.item] : '',
+        itemName: jobMap.displayName ? r[jobMap.displayName] : '',
+        machines: new Set(),
+        needed: 0, completed: 0, remain: 0,
+        estStart: null, estEnd: null,
+        statuses: new Set()
+      };
+    }
+    const g = groups[jo];
+    if(jobMap.usingMachine && r[jobMap.usingMachine]) g.machines.add(String(r[jobMap.usingMachine]));
+    if(jobMap.neededQty) g.needed += toNum(r[jobMap.neededQty]);
+    if(jobMap.completedQty) g.completed += toNum(r[jobMap.completedQty]);
+    if(jobMap.remainQty) g.remain += toNum(r[jobMap.remainQty]);
+    if(jobMap.estStartDate){
+      const d = toDate(r[jobMap.estStartDate]);
+      if(d && (!g.estStart || d < g.estStart)) g.estStart = d;
+    }
+    if(jobMap.estEndDate){
+      const d = toDate(r[jobMap.estEndDate]);
+      if(d && (!g.estEnd || d > g.estEnd)) g.estEnd = d;
+    }
+    if(jobMap.jobStatus && r[jobMap.jobStatus]) g.statuses.add(String(r[jobMap.jobStatus]));
+  });
+
+  let list = Object.values(groups).map(g=>{
+    const item = String(g.item||'').trim();
+    const jo = normJobOrder(g.jobOrder);
+    g.finalProdDate = fpdByJobOrder[jo] || fpdByItem[item] || null;
+    const summary = state.merged.find(r=>r.item===item);
+    g.stockW10 = summary ? summary.stockW10 : 0;
+    g.stockWIP = summary ? summary.stockWIP : 0;
+    g.taskName = taskNameByItem[item] || null;
+    g.machine = g.machines.size ? Array.from(g.machines).join(', ') : '';
+    g.statusText = g.statuses.size ? Array.from(g.statuses).join(', ') : '';
+    return g;
+  });
+
+  // Sequence number per machine, ordered by Est. Start ascending — tells you the
+  // production queue order for each machine (1st job to run, 2nd, 3rd...)
+  const byMachine = {};
+  list.forEach(g=>{
+    const m = g.machine || '(ไม่ระบุเครื่องจักร)';
+    (byMachine[m] = byMachine[m]||[]).push(g);
+  });
+  Object.values(byMachine).forEach(arr=>{
+    arr.sort((a,b)=>{
+      const at = a.estStart ? a.estStart.getTime() : Infinity;
+      const bt = b.estStart ? b.estStart.getTime() : Infinity;
+      return at - bt;
+    });
+    arr.forEach((g,i)=>{ g.seq = i+1; });
+  });
+
+  return { hasJobOrderCol:true, list };
+}
+function renderJobOrderHead(){
+  const tr = document.getElementById('jobOrdersHead');
+  tr.innerHTML = '';
+  JOB_ORDER_COLUMNS.forEach(c=>{
+    const th = document.createElement('th');
+    const arrow = jobOrderSort.key===c.key ? (jobOrderSort.dir==='asc'?'▲':'▼') : '';
+    th.innerHTML = `${c.label}<span class="arrow">${arrow}</span>`;
+    th.onclick = ()=>{
+      if(jobOrderSort.key===c.key) jobOrderSort.dir = jobOrderSort.dir==='asc'?'desc':'asc';
+      else { jobOrderSort.key=c.key; jobOrderSort.dir='desc'; } // first click on a new column: high→low
+      filterAndRenderJobOrderList();
+    };
+    tr.appendChild(th);
+  });
+}
+function renderJobOrderList(){
+  jobOrderListCache = computeJobOrderList();
+  const subEl = document.getElementById('jobOrdersSub');
+  if(!jobOrderListCache.hasJobOrderCol){
+    subEl.textContent = 'ไม่พบคอลัมน์ Job Order ในไฟล์ Job Task';
+  } else {
+    subEl.textContent = `พบ Job Order ทั้งหมด ${jobOrderListCache.list.length} รายการ (ไม่ซ้ำ) · คลิกหัวตารางเพื่อเรียงจากมากไปน้อย คลิกอีกครั้งเรียงจากน้อยไปมาก`;
+  }
+  renderJobOrderHead();
+  filterAndRenderJobOrderList();
+}
+function filterAndRenderJobOrderList(){
+  renderJobOrderHead();
+  const q = (document.getElementById('jobOrderSearch').value||'').toLowerCase().trim();
+  const planFilter = document.getElementById('jobOrderStatusFilter').value;
+  let list = (jobOrderListCache && jobOrderListCache.list) || [];
+  if(q){
+    list = list.filter(g=>
+      String(g.jobOrder).toLowerCase().includes(q) ||
+      String(g.item).toLowerCase().includes(q) ||
+      String(g.itemName).toLowerCase().includes(q) ||
+      String(g.machine).toLowerCase().includes(q)
+    );
+  }
+  if(planFilter==='yes'){
+    list = list.filter(g=> Array.from(g.statuses).some(s=>/^y(es)?$/i.test(String(s).trim()) || String(s).trim()==='ใช่'));
+  } else if(planFilter==='no'){
+    list = list.filter(g=> Array.from(g.statuses).some(s=>/^n(o)?$/i.test(String(s).trim()) || String(s).trim()==='ไม่ใช่'));
+  }
+  const {key,dir} = jobOrderSort;
+  list = list.slice().sort((a,b)=>{
+    let av=a[key], bv=b[key];
+    if(av instanceof Date) av = av.getTime();
+    if(bv instanceof Date) bv = bv.getTime();
+    if(typeof av === 'string'){ av=av.toLowerCase(); bv=String(bv||'').toLowerCase(); }
+    if(av===null||av===undefined) av = -Infinity;
+    if(bv===null||bv===undefined) bv = -Infinity;
+    if(av<bv) return dir==='asc'?-1:1;
+    if(av>bv) return dir==='asc'?1:-1;
+    return 0;
+  });
+
+  lastJobOrderRows = list;
+  const body = document.getElementById('jobOrdersBody');
+  if(!list.length){
+    body.innerHTML = `<tr><td colspan="${JOB_ORDER_COLUMNS.length}" style="text-align:center;color:var(--muted);padding:20px;">ไม่พบ Job Order</td></tr>`;
+    return;
+  }
+  body.innerHTML = list.map(g=>`<tr>
+      <td class="num">${g.seq}</td>
+      <td>${g.machine||'—'}</td>
+      <td>${g.jobOrder}</td>
+      <td>${g.item||'—'}</td>
+      <td class="name-cell">${g.itemName||'—'}</td>
+      <td class="num">${g.needed?fmtNum(g.needed):'—'}</td>
+      <td class="num">${g.completed?fmtNum(g.completed):'—'}</td>
+      <td class="num">${g.remain?fmtNum(g.remain):'—'}</td>
+      <td>${fmtDate(g.estStart)}</td>
+      <td>${fmtDate(g.estEnd)}</td>
+      <td>${fmtDate(g.finalProdDate)}</td>
+      <td>${g.statusText||'—'}</td>
+      <td class="num">${g.stockW10?fmtNum(g.stockW10):'—'}</td>
+      <td class="num">${g.stockWIP?fmtNum(g.stockWIP):'—'}</td>
+      <td>${g.taskName||'—'}</td>
+    </tr>`).join('');
+}
+
+// ---------- RENDER: WEEKLY SHIPPING PLAN ----------
+let shipPlanCache = null;
+let lastShipPlanRows = [];
+function computeShipPlan(){
+  const map = state.fieldMaps.estship || {};
+  const rawRows = state.raw.estship || [];
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  const itemToOnHand = {};
+  const itemToName = {};
+  state.merged.forEach(r=>{ itemToOnHand[r.item] = r.onHand; itemToName[r.item] = r.displayName; });
+  if(!map.item) return { hasItemCol:false, rows:[] };
+
+  // Step 1: merge rows sharing the same Item + Est. Ship Date + Cust Name (summing Quantity/Back Order
+  // for genuine duplicates), but keep different customers on the same date as separate entries.
+  const custGroups = {};
+  rawRows.forEach(r=>{
+    const item = String(r[map.item]||'').trim();
+    if(!item) return;
+    const estShip = map.estShipDate ? toDate(r[map.estShipDate]) : null;
+    if(estShip && estShip.getTime() < todayStart.getTime()) return; // past shipments are already reflected in current On Hand
+    const qty = map.shipQty ? toNum(r[map.shipQty]) : 0;
+    const backOrder = map.backOrder ? toNum(r[map.backOrder]) : 0;
+    const delivery = map.deliveryDate ? toDate(r[map.deliveryDate]) : null;
+    const custName = map.custName ? String(r[map.custName]||'').trim() : '';
+    const dateKey = estShip ? (estShip.getFullYear()+'-'+(estShip.getMonth()+1)+'-'+estShip.getDate()) : 'none';
+    const key = item + '|' + dateKey + '|' + custName;
+    if(!custGroups[key]){
+      custGroups[key] = { item, estShip, delivery: null, dateKey, custName, qty:0, backOrder:0 };
+    }
+    const g = custGroups[key];
+    g.qty += qty;
+    g.backOrder += backOrder;
+    if(delivery && (!g.delivery || delivery < g.delivery)) g.delivery = delivery;
+  });
+
+  // Step 2: for each item, compute the per-date TOTAL (across all customers) so the cascading
+  // remaining balance is correct, then fan each date back out into its individual customer rows.
+  const byItemDate = {}; // item -> dateKey -> { estShip, total, rows: [...] }
+  Object.values(custGroups).forEach(g=>{
+    if(!byItemDate[g.item]) byItemDate[g.item] = {};
+    if(!byItemDate[g.item][g.dateKey]) byItemDate[g.item][g.dateKey] = { estShip: g.estShip, total: 0, rows: [] };
+    const d = byItemDate[g.item][g.dateKey];
+    d.total += g.qty;
+    d.rows.push(g);
+  });
+  const result = [];
+  Object.keys(byItemDate).forEach(item=>{
+    const dates = Object.values(byItemDate[item]).sort((a,b)=>{
+      const at = a.estShip ? a.estShip.getTime() : Infinity;
+      const bt = b.estShip ? b.estShip.getTime() : Infinity;
+      return at - bt;
+    });
+    const onHand = itemToOnHand.hasOwnProperty(item) ? itemToOnHand[item] : 0;
+    let running = onHand;
+    dates.forEach(d=>{
+      running = running - d.total; // cascade using the whole date's combined quantity
+      d.rows.forEach(g=>{
+        result.push({
+          item, displayName: itemToName[item]||'', custName: g.custName,
+          qty: g.qty, backOrder: g.backOrder, onHand, remaining: running, estShip: g.estShip, delivery: g.delivery
+        });
+      });
+    });
+  });
+  return { hasItemCol:true, rows: result };
+}
+function renderShipPlanHead(){
+  document.getElementById('shipPlanHead').innerHTML =
+    '<th>Item</th><th>Display Name</th><th>Cust Name</th><th class="num">Quantity</th><th class="num">Back Order</th>' +
+    '<th class="num">On Hand</th><th class="num">คงเหลือ</th><th>Est. Ship Date</th><th>Delivery Date</th>';
+}
+function applyShipPlanDefaultDates(){
+  const today = new Date();
+  const in2weeks = new Date(today); in2weeks.setDate(today.getDate()+14);
+  const toInputDate = d => d.toISOString().slice(0,10);
+  document.getElementById('shipFilterEstFrom').value = toInputDate(today);
+  document.getElementById('shipFilterEstTo').value = toInputDate(in2weeks);
+  filterAndRenderShipPlan();
+}
+function renderShipPlan(){
+  shipPlanCache = computeShipPlan();
+  const subEl = document.getElementById('shipPlanSub');
+  if(!shipPlanCache.hasItemCol){
+    subEl.textContent = 'ยังไม่มีข้อมูล Est. Ship Date หรือหาคอลัมน์ Item ในไฟล์ไม่เจอ';
+  } else {
+    subEl.textContent = 'คงเหลือ = On Hand − Quantity สะสมไล่ตามวันที่ (ไม่รวมวันที่ผ่านมาแล้วในอดีต) · สีเหลือง = คงเหลือติดลบ (ของไม่พอส่ง)';
+  }
+  renderShipPlanHead();
+  filterAndRenderShipPlan();
+}
+function filterAndRenderShipPlan(){
+  const cache = shipPlanCache || { rows: [] };
+  let rows = cache.rows.slice();
+  const estFrom = document.getElementById('shipFilterEstFrom').value ? new Date(document.getElementById('shipFilterEstFrom').value+'T00:00:00') : null;
+  const estTo = document.getElementById('shipFilterEstTo').value ? new Date(document.getElementById('shipFilterEstTo').value+'T23:59:59') : null;
+  const delFrom = document.getElementById('shipFilterDelFrom').value ? new Date(document.getElementById('shipFilterDelFrom').value+'T00:00:00') : null;
+  const delTo = document.getElementById('shipFilterDelTo').value ? new Date(document.getElementById('shipFilterDelTo').value+'T23:59:59') : null;
+  const qItem = (document.getElementById('shipSearchItem').value||'').toLowerCase().trim();
+  const qCust = (document.getElementById('shipSearchCust').value||'').toLowerCase().trim();
+
+  if(estFrom) rows = rows.filter(r=>r.estShip && r.estShip.getTime()>=estFrom.getTime());
+  if(estTo) rows = rows.filter(r=>r.estShip && r.estShip.getTime()<=estTo.getTime());
+  if(delFrom) rows = rows.filter(r=>r.delivery && r.delivery.getTime()>=delFrom.getTime());
+  if(delTo) rows = rows.filter(r=>r.delivery && r.delivery.getTime()<=delTo.getTime());
+  if(qItem) rows = rows.filter(r=>r.item.toLowerCase().includes(qItem));
+  if(qCust) rows = rows.filter(r=>String(r.custName||'').toLowerCase().includes(qCust));
+
+  rows.sort((a,b)=>{
+    const at = a.estShip ? a.estShip.getTime() : Infinity;
+    const bt = b.estShip ? b.estShip.getTime() : Infinity;
+    return at - bt;
+  });
+  lastShipPlanRows = rows;
+
+  const body = document.getElementById('shipPlanBody');
+  const foot = document.getElementById('shipPlanFoot');
+  if(!rows.length){
+    body.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px;">ไม่พบข้อมูลในช่วงที่เลือก</td></tr>`;
+    foot.innerHTML = '';
+    return;
+  }
+  const sums = { qty:0, backOrder:0 };
+  const onHandSeenItems = new Set();
+  let onHandUniqueSum = 0;
+  body.innerHTML = rows.map(r=>{
+    sums.qty += r.qty; sums.backOrder += r.backOrder;
+    if(!onHandSeenItems.has(r.item)){ onHandSeenItems.add(r.item); onHandUniqueSum += r.onHand; }
+    const neg = r.remaining < 0;
+    return `<tr>
+      <td>${r.item}</td>
+      <td class="name-cell" title="${r.displayName||''}">${r.displayName||''}</td>
+      <td>${r.custName||'—'}</td>
+      <td class="num">${fmtNum(r.qty)}</td>
+      <td class="num">${fmtNum(r.backOrder)}</td>
+      <td class="num">${fmtNum(r.onHand)}</td>
+      <td class="num"${neg?' style="background:#FFF3D6;color:#9A6B00;font-weight:700;"':''}>${fmtNum(r.remaining)}</td>
+      <td>${fmtDate(r.estShip)}</td>
+      <td>${fmtDate(r.delivery)}</td>
+    </tr>`;
+  }).join('');
+  foot.innerHTML = `<td>รวมทั้งหมด</td><td></td><td></td><td class="num">${fmtNum(sums.qty)}</td><td class="num">${fmtNum(sums.backOrder)}</td><td class="num">${fmtNum(onHandUniqueSum)}</td><td class="num">${fmtNum(onHandUniqueSum - sums.qty)}</td><td></td><td></td>`;
+}
+function exportShipPlan(){
+  const rows = lastShipPlanRows.map(r=>({
+    'Item': r.item, 'Display Name': r.displayName, 'Cust Name': r.custName, 'Quantity': r.qty, 'Back Order': r.backOrder,
+    'On Hand': r.onHand, 'คงเหลือ': r.remaining,
+    'Est. Ship Date': r.estShip?fmtDate(r.estShip):'', 'Delivery Date': r.delivery?fmtDate(r.delivery):''
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Ship Plan');
+  XLSX.writeFile(wb, `ship-plan-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+// ---------- VIEW SWITCH / EMPTY / ALL ----------
+function renderViewVisibility(){
+  const view = state.activeView;
+  document.getElementById('cards').style.display = view==='table' ? 'grid':'none';
+  document.getElementById('panelTable').style.display = view==='table' ? 'block':'none';
+  document.getElementById('panelSalesSummary').style.display = view==='sales' ? 'block':'none';
+  document.getElementById('panelJobOrders').style.display = view==='joborders' ? 'block':'none';
+  document.getElementById('panelShipPlan').style.display = view==='shipplan' ? 'block':'none';
+  document.querySelectorAll('.tab-btn').forEach(b=> b.classList.toggle('active', b.dataset.view===state.activeView));
+}
+function switchView(view){
+  state.activeView = view;
+  renderViewVisibility();
+  if(view==='shipplan') applyShipPlanDefaultDates(); // always reset to "2 weeks ahead" when opening this page
+}
+
+function renderEmpty(){
+  document.getElementById('cards').style.display='none';
+  document.getElementById('panelTable').style.display='none';
+  document.getElementById('panelSalesSummary').style.display='none';
+  document.getElementById('panelJobOrders').style.display='none';
+  document.getElementById('panelShipPlan').style.display='none';
+  document.getElementById('viewTabs').style.display='none';
+  document.getElementById('emptyState').style.display='block';
+}
+function renderAll(){
+  if(!state.merged.length){ renderEmpty(); return; }
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('viewTabs').style.display='flex';
+  renderHead();
+  updateView();
+  renderSalesSummary();
+  renderJobOrderList();
+  renderShipPlan();
+  renderViewVisibility();
+}
+
+// ---------- EXPORT ----------
+function exportResults(){
+  const rows = getFiltered().map(r=>({
+    'Item': r.item, 'Display Name': r.displayName, 'MTO/MTS': r.type,
+    'On Hand': r.onHand, 'Stock W10': r.stockW10, 'Stock WIP': r.stockWIP, 'TTL': r.ttl,
+    'Back Order': r.backOrder, 'Quantity Delivery': r.qtyDelivery,
+    'Committed': r.committed, 'Available': r.available, 'Minimum Quantity': r.minQ,
+    'Maximum Quantity': r.maxQ, 'Suggested Production/Replenish': r.suggested,
+    'Cap Per Day': r.capPerDay, 'Avg Monthly Sale': r.avgSale, 'Days of Stock (TTL)': r.daysOfStock, 'Days of Stock (FG)': r.daysOfStockFG,
+    'Final Production Date': r.fpd ? fmtDate(r.fpd) : '', 'Status': r.urgent?'Urgent':(r.needProd?'Need Production':'OK'),
+    'Plan Status': r.hasJob ? 'Has Job' : 'No Job',
+    'Qty Per Pallet': r.qtyPallet, 'Pallet Count': r.palletCount
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Production Plan');
+  XLSX.writeFile(wb, `production-plan-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+// ---------- STORAGE: links & settings ----------
+async function saveLinksToStorage(){
+  try{
+    const links = {
+      stock: document.getElementById('link-stock').value,
+      backorder: document.getElementById('link-backorder').value,
+      sale: document.getElementById('link-sale').value,
+      cap: document.getElementById('link-cap').value,
+      w10: document.getElementById('link-w10').value,
+      wip: document.getElementById('link-wip').value,
+      job: document.getElementById('link-job').value,
+      estship: document.getElementById('link-estship').value,
+      gasproxy: document.getElementById('link-gasproxy').value,
+      settings: {
+        includeDelivery: document.getElementById('toggleQtyDelivery').checked,
+        mtoMode: document.getElementById('toggleMTO').checked,
+        urgentDays: document.getElementById('urgentDays').value
+      }
+    };
+    await getStore().set('planning-links', JSON.stringify(links));
+  }catch(e){ /* storage optional */ }
+}
+async function loadLinksFromStorage(){
+  try{
+    const res = await getStore().get('planning-links');
+    if(!res) return;
+    const links = JSON.parse(res.value);
+    if(links.stock) document.getElementById('link-stock').value = links.stock;
+    if(links.backorder) document.getElementById('link-backorder').value = links.backorder;
+    if(links.sale) document.getElementById('link-sale').value = links.sale;
+    if(links.cap) document.getElementById('link-cap').value = links.cap;
+    if(links.w10) document.getElementById('link-w10').value = links.w10;
+    if(links.wip) document.getElementById('link-wip').value = links.wip;
+    if(links.job) document.getElementById('link-job').value = links.job;
+    if(links.estship) document.getElementById('link-estship').value = links.estship;
+    if(links.gasproxy) document.getElementById('link-gasproxy').value = links.gasproxy;
+    if(links.settings){
+      document.getElementById('toggleQtyDelivery').checked = links.settings.includeDelivery;
+      document.getElementById('toggleMTO').checked = links.settings.mtoMode;
+      document.getElementById('urgentDays').value = links.settings.urgentDays || 14;
+    }
+  }catch(e){ /* no saved data yet */ }
+}
+
+// ---------- STORAGE: cached loaded data (persists across close/reopen) ----------
+function renderCacheInfo(){
+  const el = document.getElementById('cacheInfo');
+  const parts = Object.keys(state.lastLoad).filter(k=>state.raw[k] && state.raw[k].length).map(k=>{
+    const d = new Date(state.lastLoad[k]);
+    return `${SRC_LABELS[k]} ${d.toLocaleDateString('th-TH')} ${d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}`;
+  });
+  el.textContent = parts.length ? ('บันทึกแคชล่าสุด: ' + parts.join(' · ')) : '';
+}
+
+// Storage abstraction: window.storage only exists inside Claude.ai's own artifact preview.
+// Once this file is downloaded, opened locally, or hosted elsewhere (Netlify, a company
+// server, etc.) window.storage does not exist at all — so we fall back to the browser's
+// standard localStorage there, which is what actually persists data for a real deployed copy.
+const localStore = {
+  async get(key){
+    const raw = localStorage.getItem('pp_'+key);
+    if(raw===null) return null;
+    return { key, value: raw };
+  },
+  async set(key, value){
+    try{ localStorage.setItem('pp_'+key, value); return { key, value }; }
+    catch(e){ return null; } // e.g. quota exceeded
+  }
+};
+// IndexedDB-backed store — used instead of localStorage when running standalone, because
+// localStorage's total quota (~5MB combined across ALL keys in most browsers) is easily
+// exceeded once several large source files are cached; IndexedDB allows far more (commonly
+// hundreds of MB, tied to available disk space).
+const idbStore = {
+  _dbPromise: null,
+  _openDB(){
+    if(this._dbPromise) return this._dbPromise;
+    this._dbPromise = new Promise((resolve,reject)=>{
+      const req = indexedDB.open('pp_cache_db', 1);
+      req.onupgradeneeded = ()=>{ if(!req.result.objectStoreNames.contains('kv')) req.result.createObjectStore('kv'); };
+      req.onsuccess = ()=> resolve(req.result);
+      req.onerror = ()=> reject(req.error);
+    });
+    return this._dbPromise;
+  },
+  async get(key){
+    const db = await this._openDB();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction('kv','readonly');
+      const req = tx.objectStore('kv').get(key);
+      req.onsuccess = ()=> resolve(req.result===undefined ? null : { key, value: req.result });
+      req.onerror = ()=> reject(req.error);
+    });
+  },
+  async set(key, value){
+    try{
+      const db = await this._openDB();
+      return await new Promise((resolve,reject)=>{
+        const tx = db.transaction('kv','readwrite');
+        tx.objectStore('kv').put(value, key);
+        tx.oncomplete = ()=> resolve({ key, value });
+        tx.onerror = ()=> reject(tx.error);
+      });
+    }catch(e){ return null; }
+  }
+};
+let _store = null;
+function getStore(){
+  if(_store) return _store;
+  if(typeof window!=='undefined' && typeof window.storage!=='undefined' && window.storage!==null){
+    _store = window.storage;
+    return _store;
+  }
+  if(typeof indexedDB!=='undefined'){
+    _store = idbStore;
+    return _store;
+  }
+  try{
+    if(typeof localStorage!=='undefined'){
+      localStorage.setItem('__pp_test__','1');
+      localStorage.removeItem('__pp_test__');
+      _store = localStore;
+      return _store;
+    }
+  }catch(e){ /* localStorage blocked/unavailable */ }
+  return null;
+}
+function storageAvailable(){
+  return getStore() !== null;
+}
+
+async function persistData(key){
+  state.lastLoad[key] = Date.now();
+  if(!storageAvailable()){
+    document.getElementById('cacheWarn').textContent = '⚠️ เบราว์เซอร์/หน้าต่างนี้ไม่รองรับการบันทึกแคชอัตโนมัติ — ข้อมูลจะหายเมื่อปิดแอป กรุณาโหลดไฟล์ใหม่ทุกครั้งที่เปิด';
+    document.getElementById('cacheWarn').style.display = 'block';
+    return;
+  }
+  try{
+    const payload = { rows: state.raw[key], ts: state.lastLoad[key] };
+    const res = await getStore().set('planning-data-'+key, JSON.stringify(payload));
+    document.getElementById('cacheWarn').style.display = res ? 'none' : 'block';
+  }catch(e){
+    document.getElementById('cacheWarn').style.display = 'block';
+    console.error('persistData failed for', key, e);
+  }
+  renderCacheInfo();
+}
+
+async function loadCachedData(){
+  if(!storageAvailable()){
+    document.getElementById('cacheInfo').textContent = 'การบันทึกแคชอัตโนมัติไม่พร้อมใช้งานในสภาพแวดล้อมนี้ — ต้องโหลดไฟล์ใหม่ทุกครั้งที่เปิดแอป';
+    return;
+  }
+  document.getElementById('cacheInfo').textContent = 'กำลังตรวจสอบข้อมูลที่บันทึกไว้ล่าสุด...';
+  let any = false;
+  for(const key of ['stock','backorder','sale','cap','w10','wip','job','estship']){
+    try{
+      const res = await getStore().get('planning-data-'+key);
+      if(res){
+        const payload = JSON.parse(res.value);
+        if(payload && Array.isArray(payload.rows) && payload.rows.length){
+          state.raw[key] = payload.rows;
+          state.lastLoad[key] = payload.ts;
+          setStatus(key,'ok');
+          any = true;
+        }
+      }
+    }catch(e){ /* no cache for this source yet */ }
+  }
+  if(any){ renderCacheInfo(); recompute(); }
+  else { document.getElementById('cacheInfo').textContent = 'ยังไม่มีข้อมูลที่บันทึกไว้ — โหลดไฟล์ครั้งแรกเพื่อให้ระบบจดจำไว้ในครั้งถัดไป'; }
+}
+
+// ---------- EVENTS ----------
+document.querySelectorAll('[data-toggle]').forEach(head=>{
+  head.addEventListener('click', ()=>{
+    const body = document.getElementById(head.dataset.toggle);
+    const chev = head.querySelector('.chev');
+    const show = body.style.display === 'none';
+    body.style.display = show ? 'block' : 'none';
+    chev.classList.toggle('open', show);
+  });
+});
+
+document.querySelectorAll('[data-load]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const key = btn.dataset.load;
+    const url = document.getElementById('link-'+key).value.trim();
+    if(!url){ alert('กรุณาวางลิงก์ก่อน'); return; }
+    loadSource(key, url);
+  });
+});
+
+['file-stock','file-backorder','file-sale','file-cap','file-w10','file-wip','file-job','file-estship'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', async (e)=>{
+    const key = id.replace('file-','');
+    const file = e.target.files[0];
+    if(!file) return;
+    setStatus(key,'loading');
+    try{
+      const data = await parseFileLocal(file);
+      state.raw[key] = slimForSource(key, data);
+      setStatus(key,'ok');
+      await persistData(key);
+      recompute();
+    }catch(err){
+      setStatus(key,'error', err.message || 'อ่านไฟล์ไม่สำเร็จ');
+    }
+  });
+});
+
+function toggleSidebar(){
+  const layout = document.querySelector('.layout');
+  const hidden = layout.classList.toggle('sidebar-hidden');
+  document.getElementById('btnToggleSidebar').textContent = hidden ? '☰ แสดงแผงตั้งค่า' : '☰ ซ่อนแผงตั้งค่า';
+  document.getElementById('sidebarHandle').textContent = hidden ? '›' : '‹';
+}
+document.getElementById('btnToggleSidebar').addEventListener('click', toggleSidebar);
+document.getElementById('sidebarHandle').addEventListener('click', toggleSidebar);
+
+document.getElementById('btnReload').addEventListener('click', ()=>{
+  ['stock','backorder','sale','cap','w10','wip','job','estship'].forEach(key=>{
+    const url = document.getElementById('link-'+key).value.trim();
+    if(url) loadSource(key, url);
+  });
+});
+document.getElementById('btnExport').addEventListener('click', exportResults);
+
+document.getElementById('searchBox').addEventListener('input', e=>{ state.filters.q = e.target.value.toLowerCase(); updateView(); });
+document.getElementById('salesSummarySearch').addEventListener('input', filterAndRenderSalesSummary);
+document.getElementById('salesStockFilter').addEventListener('change', filterAndRenderSalesSummary);
+document.querySelectorAll('input[name="salesViewMode"]').forEach(radio=>{
+  radio.addEventListener('change', (e)=>{
+    salesViewMode = e.target.value;
+    renderSalesSummaryHead();
+    filterAndRenderSalesSummary();
+  });
+});
+document.getElementById('jobOrderSearch').addEventListener('input', filterAndRenderJobOrderList);
+document.getElementById('jobOrderStatusFilter').addEventListener('change', filterAndRenderJobOrderList);
+
+['shipFilterEstFrom','shipFilterEstTo','shipFilterDelFrom','shipFilterDelTo'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', filterAndRenderShipPlan);
+});
+document.getElementById('shipSearchItem').addEventListener('input', filterAndRenderShipPlan);
+document.getElementById('shipSearchCust').addEventListener('input', filterAndRenderShipPlan);
+document.getElementById('btnShipReset2Week').addEventListener('click', applyShipPlanDefaultDates);
+document.getElementById('btnExportShipPlan').addEventListener('click', exportShipPlan);
+document.getElementById('btnExportSalesSummary').addEventListener('click', exportSalesSummary);
+document.getElementById('btnExportJobOrders').addEventListener('click', exportJobOrders);
+document.getElementById('filterType').addEventListener('change', e=>{ state.filters.type = e.target.value; updateView(); });
+document.getElementById('filterOnHand').addEventListener('change', e=>{ state.filters.onHand = e.target.value; updateView(); });
+document.getElementById('filterNeed').addEventListener('change', e=>{ state.filters.needOnly = e.target.checked; updateView(); });
+document.getElementById('filterUrgent').addEventListener('change', e=>{ state.filters.urgentOnly = e.target.checked; updateView(); });
+document.getElementById('filterHasBO').addEventListener('change', e=>{ state.filters.hasBO = e.target.checked; updateView(); });
+document.getElementById('filterDateFrom').addEventListener('change', e=>{
+  state.filters.dateFrom = e.target.value ? new Date(e.target.value+'T00:00:00') : null;
+  updateView();
+});
+document.getElementById('filterDateTo').addEventListener('change', e=>{
+  state.filters.dateTo = e.target.value ? new Date(e.target.value+'T23:59:59') : null;
+  updateView();
+});
+document.getElementById('btnClearFilters').addEventListener('click', ()=>{
+  state.filters = { q:'', type:'', needOnly:false, urgentOnly:false, onHand:'', hasBO:false, dateFrom:null, dateTo:null };
+  document.getElementById('searchBox').value='';
+  document.getElementById('filterType').value='';
+  document.getElementById('filterOnHand').value='';
+  document.getElementById('filterNeed').checked=false;
+  document.getElementById('filterUrgent').checked=false;
+  document.getElementById('filterHasBO').checked=false;
+  document.getElementById('filterDateFrom').value='';
+  document.getElementById('filterDateTo').value='';
+  updateView();
+});
+['toggleQtyDelivery','toggleMTO','urgentDays'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', ()=>{ saveLinksToStorage(); recompute(); });
+});
+document.getElementById('link-gasproxy').addEventListener('change', saveLinksToStorage);
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{ switchView(btn.dataset.view); });
+});
+
+document.getElementById('detailClose').addEventListener('click', closeItemDetail);
+document.getElementById('detailModal').addEventListener('click', (e)=>{
+  if(e.target.id==='detailModal') closeItemDetail();
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Escape') closeItemDetail();
+});
+
+// init
+document.getElementById('bodySettings').style.display='none';
+
+// After showing cached data instantly, silently re-fetch from any saved links in the
+// background — so the app stays up to date automatically without the user re-loading by hand.
+// Failures here are silent (status chip still updates) so a bad network doesn't disrupt the
+// cached view that's already on screen.
+// ============================================================================
+// DEFAULT_LINKS — แก้ตรงนี้ครั้งเดียว แล้วทุกคนที่เปิดลิงก์เว็บนี้ (ไม่ว่าเครื่องไหน)
+// จะได้ข้อมูลชุดเดียวกันอัตโนมัติ โดยไม่ต้องมาวางลิงก์เองทีละคน
+// — เว้นว่างเป็น '' ไว้ได้สำหรับไฟล์ที่ไม่มี/ไม่บังคับ (เช่น Cap by Item)
+// — ค่าที่ผู้ใช้แต่ละเครื่องเคยกรอก/บันทึกไว้เองจะยังคงสำคัญกว่าเสมอ (ไม่ถูกทับ)
+//   ค่า default นี้จะถูกใช้เฉพาะตอนที่เครื่องนั้นยังไม่เคยมีลิงก์บันทึกไว้เลยเท่านั้น
+// ============================================================================
+const DEFAULT_LINKS = {
+  gasproxy: '',   // เช่น https://script.google.com/macros/s/xxxxx/exec
+  stock:    '',   // ลิงก์ไฟล์ Stock Onhand
+  backorder:'',   // ลิงก์ไฟล์ Back Order
+  sale:     '',   // ลิงก์ไฟล์ Actual Sale
+  cap:      '',   // ลิงก์ไฟล์ Cap by Item (ไม่บังคับ)
+  w10:      '',   // ลิงก์ไฟล์ Stock W10 (ไม่บังคับ)
+  wip:      '',   // ลิงก์ไฟล์ Stock WIP (ไม่บังคับ)
+  job:      '',   // ลิงก์ไฟล์ Job Task (ไม่บังคับ)
+  estship:  ''    // ลิงก์ไฟล์ Est. Ship Date (ไม่บังคับ)
+};
+function applyDefaultLinksIfEmpty(){
+  Object.keys(DEFAULT_LINKS).forEach(key=>{
+    const id = key==='gasproxy' ? 'link-gasproxy' : 'link-'+key;
+    const el = document.getElementById(id);
+    if(el && !el.value.trim() && DEFAULT_LINKS[key]){
+      el.value = DEFAULT_LINKS[key];
+    }
+  });
+}
+
+async function autoRefreshInBackground(){
+  const keys = ['stock','backorder','sale','cap','w10','wip','job','estship'];
+  for(const key of keys){
+    const url = document.getElementById('link-'+key).value.trim();
+    if(url){ await loadSource(key, url).catch(()=>{}); }
+  }
+}
+
+(async ()=>{
+  await loadLinksFromStorage();
+  applyDefaultLinksIfEmpty();
+  await loadCachedData();
+  autoRefreshInBackground();
+})();
+</script>
+</body>
+</html>
